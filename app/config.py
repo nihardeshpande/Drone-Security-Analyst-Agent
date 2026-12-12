@@ -57,6 +57,62 @@ ENTITY_MERGE = {
     "cross_clip": False,  # same car in zones B and C stays two entities
 }
 
+# Zone schedules and rule settings (feature 6). Open hours are site-clock
+# HH:MM taken from the telemetry ts; None means the zone is always open.
+ZONE_SCHEDULES = {
+    "perimeter_street": {"open_hours": None, "event_phrase": "on the perimeter street"},
+    "basement_exit": {"open_hours": ("08:00", "18:00"), "event_phrase": "exiting the basement"},
+    "main_gate": {"open_hours": ("08:00", "18:00"), "event_phrase": "at the main gate"},
+}
+
+# Rule severity, cooldown and thresholds; dict order is the deterministic
+# alert order. default_action is stored only when the offline LLM call fails.
+RULES = {
+    "after_hours_person": {
+        "severity": "critical",
+        "cooldown_sec": 300,
+        "default_action": "Challenge the person at the zone and verify their authorization.",
+    },
+    "brief_person": {
+        "severity": "medium",
+        "cooldown_sec": 300,
+        "max_duration_sec": 3.0,
+        "explained_labels": ("worker", "guard"),
+        "default_action": "Review the frames around the sighting and confirm whether the person entered the property.",
+    },
+    "after_hours_vehicle": {
+        "severity": "high",
+        "cooldown_sec": 300,
+        "default_action": "Contact the site guard and verify the vehicle's authorization.",
+    },
+    "multi_vehicle_burst": {
+        "severity": "high",
+        "cooldown_sec": 600,
+        "min_vehicles": 3,
+        "window_sec": 10.0,
+        "controlled_zones_only": True,
+        "default_action": "Check the gate camera and confirm each vehicle's entry approval.",
+    },
+    "battery_low": {
+        "severity": "high",
+        "cooldown_sec": 600,
+        "default_action": "Return the drone to the dock and recharge before continuing the patrol.",
+    },
+    "altitude_out_of_band": {
+        "severity": "high",
+        "cooldown_sec": 300,
+        "min_altitude_m": 30.0,
+        "max_altitude_m": 120.0,
+        "default_action": "Return the drone to its approved altitude band and check the flight plan.",
+    },
+    "loitering": {
+        "severity": "medium",
+        "cooldown_sec": 600,
+        "min_dwell_sec": 10.0,
+        "default_action": "Send a guard to the zone to check on the person.",
+    },
+}
+
 # Simulated telemetry scenarios, interpolated by video_offset.
 # Drone: piecewise-linear (t, value) waypoints; CCTV: fixed camera position.
 TELEMETRY = {
