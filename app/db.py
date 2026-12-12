@@ -14,6 +14,27 @@ CREATE TABLE IF NOT EXISTS frames (
     UNIQUE (leg, video_offset)
 );
 CREATE INDEX IF NOT EXISTS idx_frames_leg_ts ON frames(leg, ts);
+
+CREATE TABLE IF NOT EXISTS vlm_cache (
+    content_hash TEXT PRIMARY KEY,
+    frame_id INTEGER NOT NULL UNIQUE REFERENCES frames(id),
+    caption TEXT NOT NULL,
+    model TEXT NOT NULL,
+    response_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS detections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    frame_id INTEGER NOT NULL REFERENCES frames(id),
+    kind TEXT NOT NULL CHECK (kind IN ('person','vehicle')),
+    label TEXT NOT NULL,
+    color TEXT,
+    bbox TEXT,
+    conf REAL NOT NULL,
+    caption TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_detections_kind_label ON detections(kind, label);
 """
 
 

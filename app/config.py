@@ -18,6 +18,28 @@ THUMB_JPEG_Q = 5
 # Optional scene-change gating; deferred — extraction always samples at FPS.
 MOTION_GATING = {"enabled": False, "threshold": 0.03}
 
+# Offline Gemini Flash vision pass; results are cached, never called at runtime.
+VLM = {
+    "model": "gemini-2.0-flash",
+    "requests_per_minute": 10,
+    "max_retries": 3,
+    "retry_backoff_sec": 20,
+}
+
+# TextDetector keyword lists for scripted text scenarios.
+PERSON_WORDS = (
+    "person", "people", "human", "worker", "guard", "intruder",
+    "man", "woman", "pedestrian", "individual",
+)
+VEHICLE_WORDS = (
+    "car", "truck", "van", "suv", "sedan", "pickup", "f150", "bus",
+    "motorcycle", "vehicle",
+)
+COLOR_WORDS = (
+    "black", "white", "grey", "gray", "red", "blue", "green",
+    "silver", "yellow", "orange", "brown",
+)
+
 LEGS = {
     "A": {
         "source_clip": "leg1_perimeter_street_drone.mp4.mp4",
