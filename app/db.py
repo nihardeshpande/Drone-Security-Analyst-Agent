@@ -1,0 +1,32 @@
+import sqlite3
+from pathlib import Path
+
+from app.config import DB_PATH
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS frames (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    leg TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    video_offset REAL NOT NULL,
+    image_path TEXT NOT NULL,
+    thumb_path TEXT NOT NULL,
+    UNIQUE (leg, video_offset)
+);
+CREATE INDEX IF NOT EXISTS idx_frames_leg_ts ON frames(leg, ts);
+"""
+
+
+def connect(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def init_db(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+    conn.commit()
