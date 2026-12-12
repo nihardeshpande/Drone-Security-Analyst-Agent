@@ -35,6 +35,21 @@ CREATE TABLE IF NOT EXISTS detections (
 );
 
 CREATE INDEX IF NOT EXISTS idx_detections_kind_label ON detections(kind, label);
+
+CREATE TABLE IF NOT EXISTS telemetry (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    leg TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    x REAL NOT NULL,
+    y REAL NOT NULL,
+    lat REAL,
+    lon REAL,
+    altitude REAL,
+    battery REAL,
+    zone TEXT NOT NULL,
+    UNIQUE (leg, ts)
+);
+CREATE INDEX IF NOT EXISTS idx_telemetry_leg_ts ON telemetry(leg, ts);
 """
 
 
