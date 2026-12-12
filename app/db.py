@@ -51,6 +51,54 @@ CREATE TABLE IF NOT EXISTS telemetry (
 );
 CREATE INDEX IF NOT EXISTS idx_telemetry_leg_ts ON telemetry(leg, ts);
 
+CREATE TABLE IF NOT EXISTS entities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL CHECK (type IN ('person','vehicle')),
+    color TEXT,
+    features TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    visits INTEGER NOT NULL,
+    best_frame_id INTEGER NOT NULL REFERENCES frames(id),
+    thumb_path TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS entity_sightings (
+    entity_id INTEGER NOT NULL REFERENCES entities(id),
+    frame_id INTEGER NOT NULL REFERENCES frames(id),
+    ts TEXT NOT NULL,
+    zone TEXT,
+    UNIQUE (entity_id, frame_id)
+);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule TEXT NOT NULL,
+    severity TEXT NOT NULL CHECK (severity IN ('critical','high','medium','low')),
+    zone TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    entity_id INTEGER REFERENCES entities(id),
+    frame_id INTEGER REFERENCES frames(id),
+    evidence_thumb TEXT NOT NULL,
+    message TEXT NOT NULL,
+    action TEXT,
+    dedup_key TEXT NOT NULL UNIQUE
+);
+
+CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(ts);
+CREATE INDEX IF NOT EXISTS idx_alerts_rule_zone_ts ON alerts(rule, zone, ts);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL,
+    zone TEXT NOT NULL,
+    entity_id INTEGER REFERENCES entities(id),
+    frame_id INTEGER REFERENCES frames(id),
+    text TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
     text,
     kind UNINDEXED,
