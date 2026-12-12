@@ -20,7 +20,7 @@ MOTION_GATING = {"enabled": False, "threshold": 0.03}
 
 # Offline Gemini Flash vision pass; results are cached, never called at runtime.
 VLM = {
-    "model": "gemini-2.0-flash",
+    "model": "gemini-3.8-flash",
     "requests_per_minute": 10,
     "max_retries": 3,
     "retry_backoff_sec": 20,

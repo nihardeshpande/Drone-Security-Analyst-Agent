@@ -47,6 +47,27 @@ def bbox_to_text(bbox):
     return ",".join(f"{value:.3f}" for value in bbox)
 
 
+def _normalize_bbox(raw_bbox):
+    """Normalize to (x, y, w, h) in 0-1.
+
+    Accepts the requested normalized form and Gemini's native
+    [ymin, xmin, ymax, xmax] 0-1000 form, which it sometimes returns instead.
+    """
+    values = [float(value) for value in raw_bbox]
+    if max(values) <= 2.0:
+        # Requested 0-1 form, allowing a value or two to overshoot before clamping.
+        x, y, w, h = values
+    elif values[0] + values[2] <= 1000 and values[1] + values[3] <= 1000:
+        x, y, w, h = (value / 1000 for value in values)
+    else:
+        ymin, xmin, ymax, xmax = values
+        x, y = xmin / 1000, ymin / 1000
+        w, h = (xmax - xmin) / 1000, (ymax - ymin) / 1000
+    if w <= 0 or h <= 0:
+        return None
+    return tuple(_clamp(value) for value in (x, y, w, h))
+
+
 def validate_detection(raw):
     """Turn one raw VLM detection dict into a Detection; None when unusable."""
     if not isinstance(raw, dict):
@@ -66,7 +87,7 @@ def validate_detection(raw):
     raw_bbox = raw.get("bbox")
     if isinstance(raw_bbox, (list, tuple)) and len(raw_bbox) == 4:
         try:
-            bbox = tuple(_clamp(float(value)) for value in raw_bbox)
+            bbox = _normalize_bbox(raw_bbox)
         except (TypeError, ValueError):
             bbox = None
 

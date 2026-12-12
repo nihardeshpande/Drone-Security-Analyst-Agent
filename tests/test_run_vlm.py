@@ -214,6 +214,24 @@ def test_retry_then_success(tmp_path):
     conn.close()
 
 
+def test_permanent_error_not_retried(tmp_path):
+    class NotFoundDetector:
+        calls = 0
+
+        def detect(self, source):
+            self.calls += 1
+            error = RuntimeError("model not found")
+            error.code = 404
+            raise error
+
+    conn, data_dir = _seed(tmp_path)
+    detector = NotFoundDetector()
+    with pytest.raises(run_vlm.VLMError):
+        run_vlm.call_with_retries(detector, data_dir / "frames/A/A_0000.jpg", sleep=lambda s: None)
+    assert detector.calls == 1
+    conn.close()
+
+
 def test_missing_frame_image(tmp_path):
     conn, data_dir = _seed(tmp_path)
     (data_dir / "frames/A/A_0000.jpg").unlink()

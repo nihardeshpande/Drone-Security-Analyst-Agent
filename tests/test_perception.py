@@ -63,11 +63,31 @@ def test_parse_vlm_response_clamps_values():
     result = parse_vlm_response(
         '{"caption": "Two cars at the gate.", '
         '"detections": [{"kind": "vehicle", "label": "car", "color": null, '
-        '"bbox": [12, 34, 0.5, 0.25], "conf": 1.7}]}'
+        '"bbox": [1.2, 0.2, 0.5, 0.25], "conf": 1.7}]}'
     )
     detection = result.detections[0]
     assert detection.conf == 1.0
-    assert detection.bbox == (1.0, 1.0, 0.5, 0.25)
+    assert detection.bbox == (1.0, 0.2, 0.5, 0.25)
+
+
+def test_bbox_scaled_xywh():
+    detection = validate_detection(
+        {"kind": "vehicle", "label": "car", "bbox": [100, 200, 300, 400], "conf": 0.9}
+    )
+    assert detection.bbox == (0.1, 0.2, 0.3, 0.4)
+
+
+def test_bbox_native_yx_convention():
+    detection = validate_detection(
+        {"kind": "vehicle", "label": "car", "bbox": [103, 545, 287, 999], "conf": 0.9}
+    )
+    assert detection.bbox == (0.545, 0.103, 0.454, 0.184)
+
+
+def test_bbox_degenerate_dropped():
+    assert validate_detection(
+        {"kind": "vehicle", "label": "car", "bbox": [0.5, 0.5, 0, 0.1], "conf": 0.9}
+    ).bbox is None
 
 
 def test_parse_vlm_response_missing_caption():

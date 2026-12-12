@@ -109,12 +109,20 @@ class VLMDetector:
         return parse_vlm_response(response.text)
 
 
+def _is_permanent(exc):
+    """Client errors other than rate limiting will not fix themselves on retry."""
+    code = getattr(exc, "code", None)
+    return isinstance(code, int) and 400 <= code < 500 and code != 429
+
+
 def call_with_retries(detector, image_path, sleep=time.sleep):
     last_error = None
     for attempt in range(VLM["max_retries"] + 1):
         try:
             return detector.detect(str(image_path))
         except Exception as exc:  # network, rate limit or unparseable response
+            if _is_permanent(exc):
+                raise VLMError(f"VLM call failed for {image_path}: {exc}") from exc
             last_error = exc
             if attempt < VLM["max_retries"]:
                 sleep(VLM["retry_backoff_sec"])
