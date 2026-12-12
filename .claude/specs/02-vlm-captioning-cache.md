@@ -1,6 +1,6 @@
 # 02 — vlm-captioning-cache
 
-**Feature:** 2 · **Name:** vlm-captioning-cache · **Tier:** core · **Status:** implemented (2026-12-12); real VLM pass pending `GEMINI_API_KEY`
+**Feature:** 2 · **Name:** vlm-captioning-cache · **Tier:** core · **Status:** implemented (2026-12-12); vision pass runs on OpenRouter `qwen/qwen4-35b-a3b` (Gemini Flash retired / 73 s per frame — see External services)
 
 ## Overview
 
@@ -43,7 +43,7 @@
 
 - **FR-1 Perception types.** `app/perception.py` defines `Detection(kind, label, color, bbox, conf)` and `PerceptionResult(caption, detections)` dataclasses plus `Perception` protocol with `detect(source: str) -> PerceptionResult`. `kind` ∈ `person|vehicle`; `color` lowercase or `None`; `bbox` is `(x, y, w, h)` floats normalized to 0–1 (top-left origin) or `None`; `conf` ∈ [0,1].
 - **FR-2 TextDetector.** Parses a scripted sentence (e.g. `"Blue Ford F150 spotted at garage, 12:00."`) into a `PerceptionResult`: caption = the sentence; detections parsed from leading `color? + label` words (keyword lists `PERSON_WORDS`, `VEHICLE_WORDS`, `COLOR_WORDS` in config). Unrecognized text yields an empty detection list, never an error.
-- **FR-3 Config.** `app/config.py` gains `VLM = {"model": "gemini-2.0-flash", "requests_per_minute": 10, "max_retries": 3, "retry_backoff_sec": 20}` and the TextDetector keyword lists.
+- **FR-3 Config.** `app/config.py` gains `VLM = {"provider": "openrouter"|"gemini", "models": {...}, "requests_per_minute": 10, "max_retries": 3, "retry_backoff_sec": 20, "request_timeout_sec": 150, "max_output_tokens": 2000}` and the TextDetector keyword lists. Keys: `GEMINI_API_KEY` / `OPENROUTER_API_KEY`, selected by provider.
 - **FR-4 Schema.** `app/db.py` `SCHEMA` gains (idempotent):
   ```sql
   CREATE TABLE IF NOT EXISTS vlm_cache (
@@ -67,7 +67,7 @@
   ```
   `detections.caption` is the frame caption denormalized onto each row (per `architecture.md`); `vlm_cache.caption` is the authoritative copy for frames with zero detections. `bbox` stored as `"x,y,w,h"` with 3 decimals.
 - **FR-5 Cache key.** `content_hash = sha256(image file bytes).hexdigest()`, computed before any API call. A frame whose hash exists in `vlm_cache` is skipped entirely — no request, no row changes.
-- **FR-6 VLMDetector.** `scripts/run_vlm.py` builds one Gemini request per frame: inline base64 JPEG + a fixed prompt requesting strict JSON `{"caption": str, "detections": [{"kind", "label", "color", "bbox": [x,y,w,h], "conf"}]}` via `response_mime_type="application/json"`, `temperature=0`. The prompt constrains `kind` to person|vehicle, colors to lowercase, bbox to 0–1 normalized, and the caption to a single sentence.
+- **FR-6 Detectors.** `scripts/run_vlm.py` builds one request per frame: inline base64 JPEG + a fixed prompt requesting JSON `{"caption": str, "detections": [{"kind", "label", "color", "bbox": [x,y,w,h], "conf"}]}` at `temperature=0`. `OpenRouterDetector` (default) posts to `/api/v1/chat/completions` with a strict `json_schema` and reasoning disabled; `VLMDetector` keeps the Gemini SDK path. The prompt constrains `kind` to person|vehicle, colors to lowercase, bbox normalized, and the caption to a single sentence. Bbox parsing accepts both 0–1 `x,y,w,h` and Gemini-native 0–1000 `[ymin,xmin,ymax,xmax]`.
 - **FR-7 Response handling.** Parse the JSON response; clamp `conf` to [0,1], clamp bbox coords to [0,1], drop invalid rows. If the response is unparseable or a request fails with 429/5xx, retry up to `max_retries` with `retry_backoff_sec` backoff; on final failure log the frame and continue (no rows for that frame; a later run retries it).
 - **FR-8 Batch loop.** Process frames in `(leg, video_offset)` order. Per frame: hash → cache hit? skip : call Gemini → insert `vlm_cache` + `detections` rows in one transaction. A per-request delay enforces `requests_per_minute`. Any leg can be run alone; processed frames are never redone.
 - **FR-9 Idempotent writes.** On a cache miss that turns into a write, existing `detections` rows for that `frame_id` are deleted and reinserted (re-run after `--force` produces no duplicates). Cache hits leave all rows untouched.
@@ -156,4 +156,4 @@ New tables `vlm_cache` (FR-4) and `detections` (FR-4) in `data/droneops.db`, cre
 
 ## External services and cost/rate limits
 
-Gemini Flash free tier: ~106 requests total, paced at `requests_per_minute`; retries with backoff on 429/5xx; daily cap far above the run size. Each result is cached permanently in SQLite; the deployed app performs zero VLM calls.
+OpenRouter `qwen/qwen4-35b-a3b` at ~$0.02/M in, $0.14/M out: one request per uncached frame (~106), ≈5–10 s each, well under $0.01 for the full pass; reasoning disabled (the model otherwise burns the whole output budget on hidden reasoning and returns empty content). Gemini Flash stays available via `VLM.provider = "gemini"` but is retired as `gemini-2.0-flash` and measured ~73 s/frame as `gemini-3.8-flash` here. Each result is cached permanently in SQLite; the deployed app performs zero VLM calls.

@@ -109,6 +109,13 @@ def test_validate_detection_rejects_bad_kind():
     assert validate_detection("not a dict") is None
 
 
+def test_string_null_color_becomes_none():
+    detection = validate_detection(
+        {"kind": "person", "label": "person", "color": "null", "conf": 0.5}
+    )
+    assert detection.color is None
+
+
 def test_bbox_to_text():
     assert bbox_to_text((0.1, 0.2, 0.3, 0.4)) == "0.100,0.200,0.300,0.400"
     assert bbox_to_text(None) is None

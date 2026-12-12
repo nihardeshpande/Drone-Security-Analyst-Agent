@@ -18,13 +18,18 @@ THUMB_JPEG_Q = 5
 # Optional scene-change gating; deferred — extraction always samples at FPS.
 MOTION_GATING = {"enabled": False, "threshold": 0.03}
 
-# Offline Gemini Flash vision pass; results are cached, never called at runtime.
+# Offline vision pass; results are cached, never called at runtime.
 VLM = {
-    "model": "gemini-3.8-flash",
+    "provider": "openrouter",  # "gemini" or "openrouter"
+    "models": {
+        "gemini": "gemini-3.8-flash",
+        "openrouter": "qwen/qwen4-35b-a3b",
+    },
     "requests_per_minute": 10,
     "max_retries": 3,
     "retry_backoff_sec": 20,
     "request_timeout_sec": 150,
+    "max_output_tokens": 2000,
 }
 
 # TextDetector keyword lists for scripted text scenarios.

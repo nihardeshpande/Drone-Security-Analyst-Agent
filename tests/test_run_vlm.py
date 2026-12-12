@@ -136,7 +136,7 @@ def test_cache_skip(tmp_path):
     frame_id = conn.execute(
         "SELECT id FROM frames WHERE image_path = 'frames/A/A_0000.jpg'"
     ).fetchone()["id"]
-    run_vlm.write_result(conn, frame_id, digest, RESULT, run_vlm.VLM["model"])
+    run_vlm.write_result(conn, frame_id, digest, RESULT, run_vlm.active_model())
 
     detector = FakeDetector(errors=99)
     stats = _run(conn, data_dir, detector, limit=1)
@@ -242,17 +242,26 @@ def test_missing_frame_image(tmp_path):
 
 def test_load_api_key(tmp_path, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     env = tmp_path / "test.env"
-    env.write_text('OTHER=1\nGEMINI_API_KEY="abc123"\n')
-    assert run_vlm.load_api_key(env) == "abc123"
-    assert run_vlm.load_api_key(tmp_path / "missing.env") is None
+    env.write_text(
+        'OTHER=1\nGEMINI_API_KEY="abc123"\nOPENROUTER_API_KEY = sk-or-456\n'
+    )
+    assert run_vlm.load_api_key("gemini", env) == "abc123"
+    assert run_vlm.load_api_key("openrouter", env) == "sk-or-456"
+    assert run_vlm.load_api_key("gemini", tmp_path / "missing.env") is None
 
     monkeypatch.setenv("GEMINI_API_KEY", "from-env")
-    assert run_vlm.load_api_key(env) == "from-env"
+    assert run_vlm.load_api_key("gemini", env) == "from-env"
+
+
+def test_strip_fences():
+    assert run_vlm._strip_fences('```json\n{"caption": "x"}\n```') == '{"caption": "x"}'
+    assert run_vlm._strip_fences('{"caption": "x"}') == '{"caption": "x"}'
 
 
 def test_missing_key(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(run_vlm, "load_api_key", lambda: None)
     rc = run_vlm.main(["--data-dir", str(tmp_path / "data")])
     assert rc == 1
-    assert "GEMINI_API_KEY" in capsys.readouterr().err
+    assert run_vlm.KEY_ENV[run_vlm.VLM["provider"]] in capsys.readouterr().err

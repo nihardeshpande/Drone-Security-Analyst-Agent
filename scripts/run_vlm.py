@@ -6,11 +6,13 @@ Usage: python -m scripts.run_vlm [--leg A|B|C] [--data-dir DIR] [--limit N] [--f
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 from app.config import DATA_DIR, LEGS, ROOT, VLM
@@ -60,16 +62,25 @@ class VLMError(Exception):
     pass
 
 
-def load_api_key(env_path=None):
-    key = os.environ.get("GEMINI_API_KEY")
+KEY_ENV = {"gemini": "GEMINI_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+
+
+def active_model():
+    return VLM["models"][VLM["provider"]]
+
+
+def load_api_key(provider=None, env_path=None):
+    provider = provider or VLM["provider"]
+    env_name = KEY_ENV[provider]
+    key = os.environ.get(env_name)
     if key:
         return key
     env_path = Path(env_path) if env_path else ROOT / ".env"
     if env_path.exists():
         for line in env_path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line.startswith("GEMINI_API_KEY="):
-                return line.split("=", 1)[1].strip().strip('"').strip("'") or None
+            name, sep, value = line.partition("=")
+            if sep and name.strip() == env_name:
+                return value.strip().strip('"').strip("'") or None
     return None
 
 
@@ -80,7 +91,7 @@ def content_hash(image_path):
 class VLMDetector:
     """Gemini Flash vision detector. The SDK is imported here only (offline script)."""
 
-    def __init__(self, api_key, model=VLM["model"]):
+    def __init__(self, api_key, model=VLM["models"]["gemini"]):
         try:
             from google import genai
             from google.genai import types
@@ -112,6 +123,105 @@ class VLMDetector:
             ),
         )
         return parse_vlm_response(response.text)
+
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "caption": {"type": "string"},
+        "detections": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": ["person", "vehicle"]},
+                    "label": {"type": "string"},
+                    "color": {"type": ["string", "null"]},
+                    "bbox": {
+                        "type": ["array", "null"],
+                        "items": {"type": "number"},
+                        "minItems": 4,
+                        "maxItems": 4,
+                    },
+                    "conf": {"type": "number"},
+                },
+                "required": ["kind", "label", "color", "bbox", "conf"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["caption", "detections"],
+    "additionalProperties": False,
+}
+
+
+def _strip_fences(text):
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text
+        text = text.rsplit("```", 1)[0]
+    return text.strip()
+
+
+class OpenRouterDetector:
+    """OpenRouter (OpenAI-compatible) vision detector. Offline script only."""
+
+    def __init__(self, api_key, model=VLM["models"]["openrouter"]):
+        self._api_key = api_key
+        self._model = model
+
+    def detect(self, image_path):
+        image = base64.b64encode(Path(image_path).read_bytes()).decode()
+        body = {
+            "model": self._model,
+            "temperature": 0,
+            "max_tokens": VLM["max_output_tokens"],
+            "reasoning": {"enabled": False},
+            "messages": [
+                {"role": "system", "content": PROMPT},
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/jpeg;base64,{image}"},
+                        },
+                        {"type": "text", "text": "Return the JSON for this frame."},
+                    ],
+                },
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "frame_perception",
+                    "strict": True,
+                    "schema": RESPONSE_SCHEMA,
+                },
+            },
+        }
+        request = urllib.request.Request(
+            OPENROUTER_URL,
+            data=json.dumps(body).encode(),
+            headers={
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(
+            request, timeout=VLM["request_timeout_sec"]
+        ) as response:
+            data = json.loads(response.read())
+        text = data["choices"][0]["message"]["content"] or ""
+        return parse_vlm_response(_strip_fences(text))
+
+
+def build_detector(api_key):
+    if VLM["provider"] == "openrouter":
+        return OpenRouterDetector(api_key)
+    return VLMDetector(api_key)
 
 
 def _is_permanent(exc):
@@ -183,9 +293,10 @@ def _response_json(result):
 
 
 def run_leg(conn, leg_id, detector, data_dir=DATA_DIR, limit=None, force=False,
-            pacing_sec=None, sleep=time.sleep):
+            pacing_sec=None, sleep=time.sleep, model=None):
     if pacing_sec is None:
         pacing_sec = 60 / VLM["requests_per_minute"]
+    model = model or active_model()
     frame_rows = conn.execute(FRAME_QUERY, (leg_id,)).fetchall()
     if not frame_rows:
         raise VLMError(f"no frames for leg {leg_id} — run scripts.ingest_frames first")
@@ -208,7 +319,7 @@ def run_leg(conn, leg_id, detector, data_dir=DATA_DIR, limit=None, force=False,
             # Same content as an earlier frame: reuse the cached response, no call.
             write_result(
                 conn, frame["id"], digest,
-                parse_vlm_response(cached["response_json"]), VLM["model"],
+                parse_vlm_response(cached["response_json"]), model,
                 overwrite=False,
             )
             continue
@@ -222,18 +333,18 @@ def run_leg(conn, leg_id, detector, data_dir=DATA_DIR, limit=None, force=False,
             print(f"leg {leg_id}: {frame['image_path']}: FAILED — {exc}", file=sys.stderr)
             continue
         stats["calls"] += 1
-        write_result(conn, frame["id"], digest, result, VLM["model"], overwrite=True)
+        write_result(conn, frame["id"], digest, result, model, overwrite=True)
     return stats
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Caption and detect objects in extracted frames with Gemini Flash."
+        description="Caption and detect objects in extracted frames with a vision model."
     )
     parser.add_argument("--leg", choices=sorted(LEGS), help="only process one leg")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="data directory")
     parser.add_argument("--limit", type=int, help="process only the first N uncached frames")
-    parser.add_argument("--force", action="store_true", help="re-call Gemini and overwrite cached rows")
+    parser.add_argument("--force", action="store_true", help="re-call the model and overwrite cached rows")
     return parser.parse_args(argv)
 
 
@@ -241,13 +352,14 @@ def main(argv=None):
     args = parse_args(argv)
     api_key = load_api_key()
     if not api_key:
+        env_name = KEY_ENV[VLM["provider"]]
         print(
-            "GEMINI_API_KEY not set — create .env with GEMINI_API_KEY=... (see README)",
+            f"{env_name} not set — create .env with {env_name}=... (see README)",
             file=sys.stderr,
         )
         return 1
     try:
-        detector = VLMDetector(api_key)
+        detector = build_detector(api_key)
     except VLMError as exc:
         print(str(exc), file=sys.stderr)
         return 1

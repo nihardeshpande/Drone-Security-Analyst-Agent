@@ -82,6 +82,8 @@ def validate_detection(raw):
     color = raw.get("color")
     if color is not None:
         color = str(color).strip().lower() or None
+        if color in ("null", "none"):
+            color = None
 
     bbox = None
     raw_bbox = raw.get("bbox")
