@@ -3,36 +3,211 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Drone Security Analyst</title>
-  <style>
-    :root {
-      --bg: #0B1220; --panel: #121A2B; --border: #24304A;
-      --text: #E6EDF7; --muted: #8CA0BF; --accent: #38BDF8;
-    }
-    body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center;
-      background: var(--bg); color: var(--text);
-      font-family: Inter, system-ui, sans-serif;
-    }
-    main {
-      background: var(--panel); border: 1px solid var(--border);
-      border-radius: 10px; padding: 2rem; max-width: 32rem; margin: 1rem;
-    }
-    h1 { margin: 0 0 0.75rem; font-size: 1.25rem; }
-    p { color: var(--muted); line-height: 1.5; }
-    a { color: var(--accent); }
-  </style>
+  <title>Drone Security Analyst — Mission Control</title>
+  <meta name="description" content="Mission-control dashboard for the Drone Security Analyst Agent: patrol footage, alerts, search and entity memory.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1>Drone Security Analyst Agent</h1>
-    <p>The API is running. The mission-control dashboard arrives in feature 9.</p>
-    <p>
-      <a href="/api/summary">summary</a> ·
-      <a href="/api/kpis">KPIs</a> ·
-      <a href="/api/legs">legs</a> ·
-      <a href="/docs">API docs</a>
-    </p>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <noscript>
+    <p class="noscript">This dashboard needs JavaScript. The JSON API is still available at <a href="/api/summary">/api/summary</a>.</p>
+  </noscript>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="2.4"></circle>
+          <path d="M4 5h3l1.6 2.6M20 5h-3l-1.6 2.6M4 19h3l1.6-2.6M20 19h-3l-1.6-2.6"></path>
+          <path d="M4 5v3.5M20 5v3.5M4 19v-3.5M20 19v-3.5"></path>
+        </svg>
+      </span>
+      <div class="brand-copy">
+        <p class="eyebrow">Flytbase · security review</p>
+        <h1>Drone Security Analyst</h1>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span class="session-chip"><span class="live-dot" aria-hidden="true"></span>Patrol review</span>
+      <a class="topbar-link" href="/docs">API docs</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="panel hero" id="summary-panel" aria-labelledby="summary-title">
+      <div class="hero-copy">
+        <h2 class="eyebrow" id="summary-title">AI summary</h2>
+        <p class="hero-text" id="summary-text">Loading the patrol summary…</p>
+        <div class="hero-sub" id="summary-status"></div>
+      </div>
+      <div class="kpi-grid" id="kpi-grid" aria-label="Key metrics" aria-busy="true">
+        <div class="skeleton kpi-card"></div>
+        <div class="skeleton kpi-card"></div>
+        <div class="skeleton kpi-card"></div>
+        <div class="skeleton kpi-card"></div>
+      </div>
+    </section>
+
+    <div class="layout">
+      <section class="panel video-panel" id="video-panel" aria-labelledby="video-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Playback</p>
+            <h2 id="video-title">Patrol footage</h2>
+          </div>
+          <div class="leg-tabs" id="leg-tabs" role="group" aria-label="Patrol leg">
+            <span class="muted small">Loading legs…</span>
+          </div>
+        </div>
+
+        <div class="player-stage">
+          <video id="player" controls preload="metadata" playsinline></video>
+          <div class="player-status" id="player-status" role="status" hidden></div>
+        </div>
+
+        <div class="timeline-block">
+          <div class="timeline" id="timeline" aria-label="Alert timeline">
+            <div class="timeline-track"></div>
+            <div class="timeline-progress" id="timeline-progress"></div>
+            <div class="timeline-playhead" id="timeline-playhead"></div>
+            <div class="timeline-markers" id="timeline-markers"></div>
+          </div>
+          <div class="timeline-scale">
+            <span class="mono">00:00</span>
+            <span class="mono" id="timeline-now">00:00.0</span>
+            <span class="mono" id="timeline-end">00:00.0</span>
+          </div>
+          <p class="timeline-note" id="timeline-note" role="status" hidden></p>
+        </div>
+
+        <div class="caption-panel" id="caption-panel" aria-label="Synced caption">
+          <div class="caption-meta">
+            <span class="mono" id="caption-clock">--:--:--</span>
+            <span class="muted" id="caption-zone">—</span>
+          </div>
+          <p class="caption-text" id="caption-text">Captions load with the video.</p>
+        </div>
+
+        <p class="leg-summary" id="leg-summary"></p>
+      </section>
+
+      <section class="panel alerts-panel" id="alert-feed" aria-labelledby="alerts-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Triage</p>
+            <h2 id="alerts-title">Alert feed</h2>
+          </div>
+          <span class="count-pill" id="alert-count">—</span>
+        </div>
+        <div class="chip-row" id="alert-filters" role="group" aria-label="Filter alerts by severity"></div>
+        <div class="alert-list" id="alert-list" aria-busy="true">
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row"></div>
+        </div>
+      </section>
+
+      <section class="panel search-panel" id="frame-search" aria-labelledby="search-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Query</p>
+            <h2 id="search-title">Frame search</h2>
+          </div>
+          <span class="count-pill" id="search-count">—</span>
+        </div>
+
+        <form class="search-controls" id="search-form" autocomplete="off">
+          <div class="control-block">
+            <span class="control-label">Patrol leg</span>
+            <div class="chip-row" id="search-legs" role="group" aria-label="Filter frames by leg"></div>
+          </div>
+
+          <div class="control-block time-range">
+            <div class="range-head">
+              <label for="search-from">From <output class="mono" id="search-from-label">--:--:--</output></label>
+              <label for="search-to">To <output class="mono" id="search-to-label">--:--:--</output></label>
+            </div>
+            <input id="search-from" type="range" min="0" max="1" step="0.5" value="0" disabled>
+            <input id="search-to" type="range" min="0" max="1" step="0.5" value="1" disabled>
+          </div>
+
+          <div class="control-block">
+            <span class="control-label">Objects</span>
+            <div class="chip-row" id="search-chips" role="group" aria-label="Filter frames by object"></div>
+          </div>
+
+          <div class="control-block search-text">
+            <label class="control-label" for="search-q">Caption text</label>
+            <div class="search-input-row">
+              <input id="search-q" type="search" maxlength="100" placeholder="e.g. black sedan">
+              <button class="btn btn-ghost" id="search-clear" type="button">Clear</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="frame-grid" id="search-results" aria-busy="true">
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+        </div>
+      </section>
+
+      <section class="panel events-panel" id="event-log" aria-labelledby="events-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Log</p>
+            <h2 id="events-title">Event log</h2>
+          </div>
+          <span class="count-pill" id="event-count">—</span>
+        </div>
+        <ol class="event-list" id="event-list" aria-busy="true">
+          <li class="skeleton skeleton-row"></li>
+          <li class="skeleton skeleton-row"></li>
+          <li class="skeleton skeleton-row"></li>
+        </ol>
+      </section>
+
+      <section class="panel entities-panel" id="entity-grid-section" aria-labelledby="entities-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Memory</p>
+            <h2 id="entities-title">Entities</h2>
+          </div>
+          <span class="count-pill" id="entity-count">—</span>
+        </div>
+        <div class="entity-grid" id="entity-grid" aria-busy="true">
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+        </div>
+      </section>
+
+      <section class="panel chat-panel" id="chat-panel" aria-labelledby="chat-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Ask</p>
+            <h2 id="chat-title">Investigate</h2>
+          </div>
+          <span class="count-pill">QA</span>
+        </div>
+        <div class="chat-log" id="chat-log" aria-live="polite">
+          <p class="chat-empty">Ask a question to start.</p>
+        </div>
+        <div class="chip-row" id="chat-suggestions" role="group" aria-label="Suggested questions"></div>
+        <form class="chat-form" id="chat-form">
+          <label class="sr-only" for="chat-input">Ask a question</label>
+          <input id="chat-input" type="text" maxlength="500" required placeholder="Ask about objects, entities or alerts…">
+          <button class="btn btn-primary" id="chat-send" type="submit">Ask</button>
+        </form>
+        <p class="chat-status" id="chat-status" role="status"></p>
+      </section>
+    </div>
   </main>
 </body>
 </html>
