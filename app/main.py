@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.routers import (
     alerts,
@@ -28,6 +29,8 @@ app.include_router(entities.router, prefix="/api")
 app.include_router(telemetry.router, prefix="/api")
 app.include_router(qa.router, prefix="/api")
 app.include_router(media.router, prefix="/media")
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/", include_in_schema=False)
