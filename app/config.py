@@ -1,0 +1,46 @@
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+DATA_DIR = ROOT / "data"
+CLIPS_DIR = ROOT / "clips"
+DB_PATH = DATA_DIR / "droneops.db"
+FRAMES_DIR = DATA_DIR / "frames"
+THUMBS_DIR = DATA_DIR / "thumbnails"
+VIDEOS_DIR = DATA_DIR / "videos"
+
+ANCHOR_DATE = "2026-06-12"
+FPS = 2
+THUMB_WIDTH = 320
+FRAME_JPEG_Q = 2
+THUMB_JPEG_Q = 5
+
+# Optional scene-change gating; deferred — extraction always samples at FPS.
+MOTION_GATING = {"enabled": False, "threshold": 0.03}
+
+LEGS = {
+    "A": {
+        "source_clip": "leg1_perimeter_street_drone.mp4.mp4",
+        "video_file": "legA_perimeter_street.mp4",
+        "kind": "drone",
+        "zone": "perimeter_street",
+        "duration_sec": 24.704,
+        "clock_start": "07:10:00",
+    },
+    "B": {
+        "source_clip": "leg2_basement_exit_cctv.mp4.mp4",
+        "video_file": "legB_basement_exit.mp4",
+        "kind": "cctv",
+        "zone": "basement_exit",
+        "duration_sec": 17.216,
+        "clock_start": "06:40:00",
+    },
+    "C": {
+        "source_clip": "leg3_main_gate_cctv.mp4.mp4",
+        "video_file": "legC_main_gate.mp4",
+        "kind": "cctv",
+        "zone": "main_gate",
+        "duration_sec": 11.433,
+        "clock_start": "06:50:00",
+    },
+}
