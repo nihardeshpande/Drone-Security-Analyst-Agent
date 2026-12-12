@@ -50,6 +50,26 @@ CREATE TABLE IF NOT EXISTS telemetry (
     UNIQUE (leg, ts)
 );
 CREATE INDEX IF NOT EXISTS idx_telemetry_leg_ts ON telemetry(leg, ts);
+
+CREATE TABLE IF NOT EXISTS entities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL CHECK (type IN ('person','vehicle')),
+    color TEXT,
+    features TEXT NOT NULL,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    visits INTEGER NOT NULL,
+    best_frame_id INTEGER NOT NULL REFERENCES frames(id),
+    thumb_path TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS entity_sightings (
+    entity_id INTEGER NOT NULL REFERENCES entities(id),
+    frame_id INTEGER NOT NULL REFERENCES frames(id),
+    ts TEXT NOT NULL,
+    zone TEXT,
+    UNIQUE (entity_id, frame_id)
+);
 """
 
 

@@ -48,6 +48,15 @@ COLOR_WORDS = (
 
 LOW_BATTERY_PCT = 20
 
+# Entity memory: merge detections of the same zone+type+color bucket;
+# gaps larger than merge_gap_sec start a new entity, gaps larger than
+# visit_gap_sec (within one entity) increment the visit count.
+ENTITY_MERGE = {
+    "merge_gap_sec": 4.0,
+    "visit_gap_sec": 2.0,
+    "cross_clip": False,  # same car in zones B and C stays two entities
+}
+
 # Simulated telemetry scenarios, interpolated by video_offset.
 # Drone: piecewise-linear (t, value) waypoints; CCTV: fixed camera position.
 TELEMETRY = {
