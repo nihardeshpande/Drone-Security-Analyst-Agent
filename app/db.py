@@ -50,6 +50,12 @@ CREATE TABLE IF NOT EXISTS telemetry (
     UNIQUE (leg, ts)
 );
 CREATE INDEX IF NOT EXISTS idx_telemetry_leg_ts ON telemetry(leg, ts);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
+    text,
+    kind UNINDEXED,
+    ref_id UNINDEXED
+);
 """
 
 
