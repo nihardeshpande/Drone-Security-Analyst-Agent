@@ -90,7 +90,12 @@ class VLMDetector:
             ) from exc
         self._types = types
         self._model = model
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=VLM["request_timeout_sec"] * 1000
+            ),
+        )
 
     def detect(self, image_path):
         payload = Path(image_path).read_bytes()

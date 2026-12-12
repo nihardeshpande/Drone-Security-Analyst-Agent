@@ -24,6 +24,7 @@ VLM = {
     "requests_per_minute": 10,
     "max_retries": 3,
     "retry_backoff_sec": 20,
+    "request_timeout_sec": 150,
 }
 
 # TextDetector keyword lists for scripted text scenarios.
