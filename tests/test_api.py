@@ -371,8 +371,12 @@ def test_qa_contract(client):
     response = client.post(
         "/api/qa", json={"question": "What objects were in the video?"}
     )
-    assert response.status_code == 501
-    assert response.json() == {"detail": "QA agent is not implemented (feature 10)"}
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"answer", "tool_trace"}
+    assert isinstance(data["answer"], str) and data["answer"]
+    assert isinstance(data["tool_trace"], list)
+    assert all(isinstance(entry, str) for entry in data["tool_trace"])
 
     assert client.post("/api/qa", json={}).status_code == 422
     assert client.post("/api/qa", json={"question": ""}).status_code == 422

@@ -32,6 +32,18 @@ VLM = {
     "max_output_tokens": 2000,
 }
 
+# QA agent (feature 10): suggested questions are seeded into qa_cache offline;
+# Gemini only rephrases locally composed answers, paced by requests_per_minute.
+QA = {
+    "suggested_questions": [
+        "What objects were in the video?",
+        "Show all truck events",
+    ],
+    "gemini_model": VLM["models"]["gemini"],
+    "requests_per_minute": VLM["requests_per_minute"],
+    "timeout_sec": 60,
+}
+
 # TextDetector keyword lists for scripted text scenarios.
 PERSON_WORDS = (
     "person", "people", "human", "worker", "guard", "intruder",
