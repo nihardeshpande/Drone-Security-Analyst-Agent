@@ -57,6 +57,9 @@ def _normalize_bbox(raw_bbox):
     if max(values) <= 2.0:
         # Requested 0-1 form, allowing a value or two to overshoot before clamping.
         x, y, w, h = values
+        if (x + w > 1.02 or y + h > 1.02) and w > x and h > y:
+            # 0-1 [x1, y1, x2, y2] variant: coordinates overflow as x,y,w,h
+            x, y, w, h = x, y, w - x, h - y
     elif values[0] + values[2] <= 1000 and values[1] + values[3] <= 1000:
         x, y, w, h = (value / 1000 for value in values)
     else:

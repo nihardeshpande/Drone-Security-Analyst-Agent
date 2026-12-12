@@ -77,6 +77,15 @@ def test_bbox_scaled_xywh():
     assert detection.bbox == (0.1, 0.2, 0.3, 0.4)
 
 
+def test_bbox_normalized_xyxy_variant():
+    import pytest
+
+    detection = validate_detection(
+        {"kind": "person", "label": "person", "bbox": [0.89, 0.05, 0.96, 0.17], "conf": 0.9}
+    )
+    assert detection.bbox == pytest.approx((0.89, 0.05, 0.07, 0.12))
+
+
 def test_bbox_native_yx_convention():
     detection = validate_detection(
         {"kind": "vehicle", "label": "car", "bbox": [103, 545, 287, 999], "conf": 0.9}

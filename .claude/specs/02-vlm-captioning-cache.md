@@ -133,10 +133,10 @@
 - [x] `.claude/specs/02-vlm-captioning-cache.md` exists with every section above.
 - [x] `pytest -q` green (33 passed); no test makes a network call or needs `GEMINI_API_KEY`.
 - [x] `app/` contains no Gemini SDK import; `requirements.txt` unchanged.
-- [ ] Re-running `python -m scripts.run_vlm` reports zero new VLM calls and changes no rows.
-- [ ] Leg A detections include white/grey cars; leg B the black car and both persons; leg C the red car and the worker.
-- [ ] Every caption is a single sentence; every frame has exactly one `vlm_cache` row.
-- [ ] `detections` rows validate: `kind` ∈ {person, vehicle}, `conf` ∈ [0,1], bbox normalized.
+- [x] Re-running `python -m scripts.run_vlm` reports zero new VLM calls (49/34/23 cached, 0 calls) and changes no rows.
+- [x] Leg A detections include white/grey cars (249 across 49 frames); leg B the black car (52) and both persons (0–2 s near x≈0.89, 16.0 s at x≈0.16); leg C the red car (2) and the worker (8 person detections).
+- [x] Every caption is a single sentence (106/106); every frame has exactly one `vlm_cache` row.
+- [x] `detections` rows validate: `kind` ∈ {person, vehicle}, `conf` ∈ [0,1], bbox normalized; 550 bboxes stored.
 
 ## UI/UX
 
