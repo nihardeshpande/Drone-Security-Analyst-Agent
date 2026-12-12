@@ -1,6 +1,6 @@
 # 01 — frame-ingest
 
-**Feature:** 1 · **Name:** frame-ingest · **Tier:** core · **Status:** spec (greenfield — nothing built yet)
+**Feature:** 1 · **Name:** frame-ingest · **Tier:** core · **Status:** implemented (2026-12-12)
 
 ## Overview
 
