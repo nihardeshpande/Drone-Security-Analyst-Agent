@@ -1,0 +1,35 @@
+"""FastAPI application: JSON endpoints and media from the committed SQLite DB."""
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+
+from app.routers import (
+    alerts,
+    entities,
+    events,
+    frames,
+    media,
+    overview,
+    qa,
+    telemetry,
+)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+app = FastAPI(title="Drone Security Analyst Agent")
+
+app.include_router(overview.router, prefix="/api")
+app.include_router(alerts.router, prefix="/api")
+app.include_router(events.router, prefix="/api")
+app.include_router(frames.router, prefix="/api")
+app.include_router(entities.router, prefix="/api")
+app.include_router(telemetry.router, prefix="/api")
+app.include_router(qa.router, prefix="/api")
+app.include_router(media.router, prefix="/media")
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
