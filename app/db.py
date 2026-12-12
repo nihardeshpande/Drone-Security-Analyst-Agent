@@ -98,6 +98,12 @@ CREATE TABLE IF NOT EXISTS events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
+    text,
+    kind UNINDEXED,
+    ref_id UNINDEXED
+);
 """
 
 

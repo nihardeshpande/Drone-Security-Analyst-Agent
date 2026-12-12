@@ -46,6 +46,16 @@ COLOR_WORDS = (
     "silver", "yellow", "orange", "brown",
 )
 
+# Search object chips: chip name -> detection filter. Labels mirror the VLM's
+# vocabulary in the committed DB; None means any label of that kind.
+OBJECT_CHIPS = {
+    "person": {"kind": "person", "labels": None},
+    "car": {"kind": "vehicle", "labels": ["car", "sedan", "suv", "van"]},
+    "truck": {"kind": "vehicle", "labels": ["truck", "pickup"]},
+}
+# The VLM emits both spellings; a chip color matches every alias.
+COLOR_ALIASES = {"grey": ("grey", "gray")}
+
 LOW_BATTERY_PCT = 20
 
 # Entity memory: merge detections of the same zone+type+color bucket;
