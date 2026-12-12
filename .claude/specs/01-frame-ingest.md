@@ -132,15 +132,15 @@
 
 ## Acceptance checklist
 
-- [ ] `.claude/specs/01-frame-ingest.md` exists with every section above.
-- [ ] Config durations match probed clips: A 24.704 s, B 17.216 s, C 11.433 s (±0.1).
-- [ ] Leg A yields 49–51 frames + thumbnails (~48 per `features.md`); B 34–35; C 22–23.
-- [ ] Every `frames` row has `leg`, `ts`, `video_offset`, `image_path`, `thumb_path`; images/thumbs exist.
-- [ ] `ts` = 2026-06-12 + brief clock + offset, UTC ISO-8601 with milliseconds, monotonic 0.5 s steps.
-- [ ] Clips copied to `data/videos/` byte-identically and seek locally.
-- [ ] Re-running is idempotent: no duplicate `(leg, video_offset)` rows, ids preserved.
-- [ ] Missing/corrupt clip fails nonzero with a clear message and no partial rows.
-- [ ] `pytest -q` green after implementation.
+- [x] `.claude/specs/01-frame-ingest.md` exists with every section above.
+- [x] Config durations match probed clips: A 24.704 s, B 17.216 s, C 11.433 s (±0.1).
+- [x] Leg A yields 49–51 frames + thumbnails (~48 per `features.md`); B 34–35; C 22–23 (measured: A 49, B 34, C 23).
+- [x] Every `frames` row has `leg`, `ts`, `video_offset`, `image_path`, `thumb_path`; images/thumbs exist.
+- [x] `ts` = 2026-06-12 + brief clock + offset, UTC ISO-8601 with milliseconds, monotonic 0.5 s steps.
+- [x] Clips copied to `data/videos/` byte-identically and seek locally (ffmpeg seek at 5 s succeeds on all three).
+- [x] Re-running is idempotent: no duplicate `(leg, video_offset)` rows, ids preserved.
+- [x] Missing/corrupt clip fails nonzero with a clear message and no partial rows.
+- [x] `pytest -q` green after implementation (12 passed).
 
 ## UI/UX
 
