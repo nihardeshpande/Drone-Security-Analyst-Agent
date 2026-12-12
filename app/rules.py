@@ -26,6 +26,7 @@ class Trigger:
     frame_id: int | None
     evidence_thumb: str
     message: str
+    simulated: bool = False
 
 
 def ts_seconds(ts):
