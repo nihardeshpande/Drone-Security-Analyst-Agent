@@ -46,6 +46,20 @@ COLOR_WORDS = (
     "silver", "yellow", "orange", "brown",
 )
 
+LOW_BATTERY_PCT = 20
+
+# Simulated telemetry scenarios, interpolated by video_offset.
+# Drone: piecewise-linear (t, value) waypoints; CCTV: fixed camera position.
+TELEMETRY = {
+    "A": {
+        "path": [(0.0, 0.08, 0.82), (12.0, 0.45, 0.50), (24.704, 0.90, 0.18)],
+        "altitude": [(0.0, 45.0), (12.0, 60.0), (24.704, 35.0)],
+        "battery": [(0.0, 95.0), (10.0, 65.0), (14.0, 18.0), (24.704, 10.0)],
+    },
+    "B": {"camera_pos": (0.50, 0.50)},
+    "C": {"camera_pos": (0.50, 0.50)},
+}
+
 LEGS = {
     "A": {
         "source_clip": "leg1_perimeter_street_drone.mp4.mp4",
