@@ -60,7 +60,7 @@ a:hover { text-decoration: underline; }
 .eyebrow {
   margin: 0 0 4px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -323,7 +323,7 @@ main {
   color: var(--text);
   font-weight: 600;
 }
-.chip-count { color: var(--muted); font-size: 10px; }
+.chip-count { color: var(--muted); font-size: 11px; }
 .chip[aria-pressed="true"] .chip-count { color: var(--accent); }
 
 .badge {
@@ -333,7 +333,7 @@ main {
   border-radius: 999px;
   background: rgba(140, 160, 191, 0.12);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -358,7 +358,7 @@ main {
   background: var(--panel-2);
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* ---------- Player ---------- */
@@ -470,7 +470,7 @@ main {
   gap: 8px;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .timeline-note { margin-top: 6px; color: var(--muted); font-size: 11px; }
 .timeline-note[hidden] { display: none; }
@@ -528,7 +528,7 @@ main {
 .alert-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .alert-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .alert-rule { font-size: 12px; font-weight: 600; }
-.alert-meta { color: var(--muted); font-size: 10px; }
+.alert-meta { color: var(--muted); font-size: 11px; }
 .alert-message { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .alert-action { color: var(--muted); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
 
@@ -594,8 +594,8 @@ main {
   border-radius: 5px;
   background: var(--stage);
 }
-.frame-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10px; }
-.frame-zone { color: var(--muted); font-size: 10px; }
+.frame-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+.frame-zone { color: var(--muted); font-size: 11px; }
 .frame-caption {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -623,7 +623,7 @@ main {
   border-radius: 8px;
   background: var(--panel-2);
 }
-.event-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 10px; }
+.event-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 11px; }
 .event-text { margin-top: 3px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 
 /* ---------- Entity cards ---------- */
@@ -661,7 +661,7 @@ main {
 }
 .entity-title { font-size: 13px; font-weight: 600; text-transform: capitalize; }
 .entity-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
-.entity-meta dt { color: var(--muted); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; }
+.entity-meta dt { color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
 .entity-meta dd { font-size: 11px; }
 
 /* ---------- Chat ---------- */
@@ -692,7 +692,7 @@ main {
 .msg-user { align-self: flex-end; border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.12); }
 .msg-assistant { align-self: flex-start; background: var(--panel); }
 .msg-error { border-color: rgba(244, 63, 94, 0.4); background: rgba(244, 63, 94, 0.1); color: #FECDD3; }
-.msg-trace { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+.msg-trace { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
 .msg-retry { margin-top: 6px; }
 .chat-form { display: flex; gap: 8px; margin-top: 10px; }
 .chat-form input {
