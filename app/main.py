@@ -14,6 +14,7 @@ from app.routers import (
     media,
     overview,
     qa,
+    scenarios,
     telemetry,
 )
 
@@ -27,6 +28,7 @@ app.include_router(events.router, prefix="/api")
 app.include_router(frames.router, prefix="/api")
 app.include_router(entities.router, prefix="/api")
 app.include_router(telemetry.router, prefix="/api")
+app.include_router(scenarios.router, prefix="/api")
 app.include_router(qa.router, prefix="/api")
 app.include_router(media.router, prefix="/media")
 
