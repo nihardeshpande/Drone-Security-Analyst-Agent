@@ -316,27 +316,28 @@
             <p class="eyebrow">Evaluation</p>
             <h2 id="experiments-title">Experiments</h2>
           </div>
-          <span class="count-pill">Pending</span>
+          <span class="count-pill" id="experiments-count">Pending</span>
         </div>
         <p class="static-lede">Evidence behind the sampling and entity-memory choices. Results are recorded by the experiment spike and appear here when it runs.</p>
+        <p class="experiment-status" id="experiments-status" role="status"></p>
+        <p class="experiment-decision" id="experiments-decision" hidden></p>
         <div class="experiment-grid">
           <article class="experiment-card">
             <h3>Sampling rate vs. the sub-second person</h3>
             <p>Re-runs legs B and C at 1, 2 and 4 fps and compares whether the person seen for under a second is caught against frames processed and VLM calls.</p>
-            <dl class="experiment-columns">
-              <div><dt>Compare</dt><dd>fps · frames · VLM calls · person caught (B, C)</dd></div>
-              <div><dt>Status</dt><dd><span class="badge">Not run yet</span></dd></div>
-            </dl>
+            <div class="experiment-result" id="experiments-fps">
+              <p><span class="badge">Not run yet</span></p>
+            </div>
           </article>
           <article class="experiment-card">
             <h3>Stateless vs. stateful entity merging</h3>
             <p>Compares visit counts from stateless detection linking with the zone + time-window merge used by entity memory, focusing on leg B's sustained person.</p>
-            <dl class="experiment-columns">
-              <div><dt>Compare</dt><dd>stateless visits · stateful visits · difference</dd></div>
-              <div><dt>Status</dt><dd><span class="badge">Not run yet</span></dd></div>
-            </dl>
+            <div class="experiment-result" id="experiments-merge">
+              <p><span class="badge">Not run yet</span></p>
+            </div>
           </article>
         </div>
+        <button type="button" class="btn" id="experiments-retry" hidden>Retry</button>
       </section>
     </section>
 

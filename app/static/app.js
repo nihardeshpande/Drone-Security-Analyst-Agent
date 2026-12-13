@@ -14,6 +14,7 @@ const API = Object.freeze({
   entities: "/api/entities",
   telemetry: "/api/telemetry",
   scenarios: "/api/scenarios",
+  experiments: "/api/experiments",
   qa: "/api/qa",
 });
 
@@ -73,6 +74,10 @@ const state = {
   captionLoading: new Set(),
   telemetryByLeg: new Map(),
   telemetryErrors: new Map(),
+  experiments: null,
+  experimentsLoaded: false,
+  experimentsLoading: false,
+  experimentsError: "",
   charts: { altitude: null, battery: null },
   replay: { active: false, speed: 1, fired: new Set(), preparing: false },
   pendingAutoplay: false,
@@ -1082,6 +1087,7 @@ function initViewTabs() {
       $("player").pause();
       stopReplay("Replay stopped");
     }
+    if (view.key === "experiments") loadExperiments();
   }
 
   tabs.forEach((tab, index) => {
@@ -1795,6 +1801,135 @@ function initAlertMode() {
   renderAlertMode();
 }
 
+/* ---------- Experiments ---------- */
+
+function renderExperimentNotRun(container) {
+  container.innerHTML = '<p><span class="badge">Not run yet</span></p>';
+}
+
+function experimentTable(caption, columns, rows) {
+  const head = columns
+    .map((column) => `<th scope="col">${esc(column)}</th>`)
+    .join("");
+  const body = rows
+    .map(
+      (row) =>
+        `<tr${row.total ? ' class="is-total"' : ""}>${row.cells
+          .map(
+            (cell) =>
+              `<td${cell.className ? ` class="${cell.className}"` : ""}>${esc(cell.text)}</td>`
+          )
+          .join("")}</tr>`
+    )
+    .join("");
+  return (
+    `<div class="experiment-table-wrap"><table class="experiment-table">` +
+    `<caption class="sr-only">${esc(caption)}</caption>` +
+    `<thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
+  );
+}
+
+function renderFpsExperiment(fps) {
+  const container = $("experiments-fps");
+  if (!fps) {
+    renderExperimentNotRun(container);
+    return;
+  }
+  const rows = (fps.rows || []).map((row) => ({
+    cells: [
+      { text: row.leg },
+      { text: row.fps },
+      { text: row.frames },
+      { text: row.vlm_calls },
+      {
+        text: row.caught ? "Yes" : "No",
+        className: row.caught ? "caught-yes" : "caught-no",
+      },
+    ],
+  }));
+  container.innerHTML = experimentTable(
+    "Frames, VLM calls and target recall per sampling rate",
+    ["Leg", "fps", "Frames", "VLM calls", "Person caught"],
+    rows
+  );
+}
+
+function renderMergeExperiment(merge) {
+  const container = $("experiments-merge");
+  if (!merge) {
+    renderExperimentNotRun(container);
+    return;
+  }
+  const strategyClass = {
+    stateless: "strategy-stateless",
+    stateful: "strategy-stateful",
+  };
+  const rows = (merge.rows || []).map((row) => ({
+    cells: [
+      { text: row.target },
+      { text: row.strategy, className: strategyClass[row.strategy] || "" },
+      { text: row.entities },
+      { text: row.visits },
+    ],
+    total: String(row.target || "").startsWith("all "),
+  }));
+  container.innerHTML = experimentTable(
+    "Stateless and stateful entity counts for leg B's person",
+    ["Target", "Strategy", "Entities", "Visits"],
+    rows
+  );
+}
+
+function renderExperiments() {
+  const data = state.experiments;
+  const status = $("experiments-status");
+  const retry = $("experiments-retry");
+  const decision = $("experiments-decision");
+
+  if (state.experimentsError) {
+    status.textContent = `Results unavailable — ${state.experimentsError}`;
+    retry.hidden = false;
+    return;
+  }
+  if (!data) return;
+
+  status.textContent = "";
+  retry.hidden = true;
+  const fps = data.fps;
+  const merge = data.merge;
+  $("experiments-count").textContent =
+    fps && merge ? "Results" : fps || merge ? "Partial" : "Pending";
+  if (!fps && !merge) status.textContent = "No experiment results yet.";
+
+  if (fps && fps.decision) {
+    decision.textContent =
+      `Chosen sampling: ${fps.decision.fps} fps — ${fps.decision.rationale}`;
+    decision.hidden = false;
+  } else {
+    decision.hidden = true;
+  }
+
+  renderFpsExperiment(fps);
+  renderMergeExperiment(merge);
+}
+
+async function loadExperiments() {
+  if (state.experimentsLoaded || state.experimentsLoading) return;
+  state.experimentsLoading = true;
+  state.experimentsError = "";
+  $("experiments-status").textContent = "Loading experiment results…";
+  $("experiments-retry").hidden = true;
+  try {
+    state.experiments = await apiGet(API.experiments);
+    state.experimentsLoaded = true;
+  } catch (error) {
+    state.experimentsError = error.message || "Request failed";
+  } finally {
+    state.experimentsLoading = false;
+    renderExperiments();
+  }
+}
+
 /* ---------- Init ---------- */
 
 function init() {
@@ -1811,6 +1946,11 @@ function init() {
   $("replay-start").addEventListener("click", startReplay);
   document.querySelectorAll("#replay-speed .chip").forEach((chip) => {
     chip.addEventListener("click", () => setReplaySpeed(chip.dataset.speed));
+  });
+  $("experiments-retry").addEventListener("click", () => {
+    state.experimentsLoaded = false;
+    state.experimentsError = "";
+    loadExperiments();
   });
 
   $("timeline").addEventListener("click", (event) => {

@@ -12,6 +12,8 @@ PANEL_IDS = (
     "summary-panel", "summary-text", "kpi-grid",
     "view-tabs", "tab-console", "tab-experiments", "tab-how",
     "view-console", "view-experiments", "view-how",
+    "experiments-count", "experiments-status", "experiments-fps",
+    "experiments-merge", "experiments-decision", "experiments-retry",
     "video-panel", "leg-tabs", "player", "player-status", "timeline",
     "timeline-markers", "timeline-progress", "timeline-playhead",
     "caption-panel", "caption-clock", "caption-zone", "caption-text",
@@ -34,7 +36,7 @@ PANEL_IDS = (
 API_PATHS = (
     "/api/summary", "/api/kpis", "/api/legs", "/api/alerts",
     "/api/events", "/api/frames/search", "/api/entities",
-    "/api/telemetry", "/api/scenarios", "/api/qa",
+    "/api/telemetry", "/api/scenarios", "/api/experiments", "/api/qa",
 )
 
 CHART_SCRIPT = "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
@@ -104,6 +106,8 @@ def test_dashboard_panels_have_states():
         "Video unavailable", "Retry", "Thinking", "Captions load",
         "No flight telemetry", "Charts unavailable", "Replay stopped",
         "Replay complete", "No simulated scenarios",
+        "Loading experiment results", "No experiment results yet",
+        "Results unavailable",
     ):
         assert phrase in source, f"missing state copy: {phrase}"
     assert "Not run yet" in body
@@ -133,6 +137,7 @@ def test_dashboard_wow_source_contract():
     for token in (
         "playbackRate", "playbackCursor", "timeupdate", "requestAnimationFrame",
         "window.Chart", "fireDueAlerts", "pulseZone",
+        "loadExperiments", "experimentTable", "experiments-decision",
     ):
         assert token in source, f"missing dashboard capability: {token}"
     assert "http://" not in source
