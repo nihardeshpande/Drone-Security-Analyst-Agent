@@ -146,16 +146,16 @@ a:hover { text-decoration: underline; }
 
 .report-alert {
   border: 1px solid var(--rule);
-  border-left: 4px solid var(--rule-strong);
   border-radius: var(--radius);
   padding: 12px 14px;
   margin: 0 0 12px;
+  background: var(--paper);
   break-inside: avoid;
 }
-.report-alert.sev-critical { border-left-color: var(--critical); }
-.report-alert.sev-high { border-left-color: var(--high); }
-.report-alert.sev-medium { border-left-color: var(--medium); }
-.report-alert.sev-low { border-left-color: var(--low); }
+.report-alert.sev-critical { background: #FEF2F2; border-color: #FECACA; }
+.report-alert.sev-high { background: #FFF7ED; border-color: #FED7AA; }
+.report-alert.sev-medium { background: #FFFBEB; border-color: #FDE68A; }
+.report-alert.sev-low { background: #ECFDF5; border-color: #A7F3D0; }
 
 .report-alert-head {
   display: flex;
