@@ -20,8 +20,8 @@ PANEL_IDS = {
     "/events": ("event-list",),
     "/search": ("search-results",),
     "/entities": ("entity-grid",),
-    "/assistant": ("chat-form",),
-    "/experiments": ("experiments-fps",),
+    "/assistant": ("chat-form", "chat-log", "chat-suggestions", "chat-status"),
+    "/experiments": ("experiments-fps", "experiments-merge", "experiments-qa"),
     "/telemetry": (
         "telemetry-page", "telemetry-legs", "telemetry-summary",
         "telemetry-altitude-chart", "telemetry-battery-chart",
@@ -49,7 +49,7 @@ API_PATHS = (
     "/api/summary", "/api/summary/zones", "/api/kpis", "/api/legs",
     "/api/alerts", "/api/events", "/api/frames/search", "/api/entities",
     "/api/telemetry", "/api/scenarios", "/api/experiments", "/api/qa",
-    "/api/reports", "/api/reports/markdown",
+    "/api/assistant", "/api/reports", "/api/reports/markdown",
 )
 
 STATE_COPY = (

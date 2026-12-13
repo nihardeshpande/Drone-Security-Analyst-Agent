@@ -628,10 +628,15 @@ def test_no_offline_imports():
         "imageio", "ffmpeg", "google", "genai", "openrouter",
         "requests", "urllib.request", "scripts",
     )
+    # Feature 21: the assistant's model client is the single runtime network
+    # module; every other app module stays offline.
+    network_allowed = {root / "llm.py"}
     for path in root.rglob("*.py"):
         for line in path.read_text(encoding="utf-8").splitlines():
             stripped = line.strip()
             if not stripped.startswith(("import ", "from ")):
                 continue
             for token in forbidden:
+                if token == "urllib.request" and path in network_allowed:
+                    continue
                 assert token not in stripped, f"{path} imports {token!r}: {stripped}"
