@@ -3,9 +3,9 @@
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app import pages
 from app.routers import (
     alerts,
     entities,
@@ -36,7 +36,4 @@ app.include_router(media.router, prefix="/media")
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-
-@app.get("/", include_in_schema=False)
-def dashboard():
-    return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+pages.register_pages(app)

@@ -1,0 +1,45 @@
+<section class="panel search-panel" id="frame-search" aria-labelledby="search-title">
+  <div class="panel-head">
+    <div>
+      <p class="eyebrow">Query</p>
+      <h2 id="search-title">Frame search</h2>
+    </div>
+    <span class="count-pill" id="search-count">—</span>
+  </div>
+
+  <form class="search-controls" id="search-form" autocomplete="off">
+    <div class="control-block">
+      <span class="control-label">Patrol leg</span>
+      <div class="chip-row" id="search-legs" role="group" aria-label="Filter frames by leg"></div>
+    </div>
+
+    <div class="control-block time-range">
+      <div class="range-head">
+        <label for="search-from">From <output class="mono" id="search-from-label">--:--:--</output></label>
+        <label for="search-to">To <output class="mono" id="search-to-label">--:--:--</output></label>
+      </div>
+      <input id="search-from" type="range" min="0" max="1" step="0.5" value="0" disabled>
+      <input id="search-to" type="range" min="0" max="1" step="0.5" value="1" disabled>
+    </div>
+
+    <div class="control-block">
+      <span class="control-label">Objects</span>
+      <div class="chip-row" id="search-chips" role="group" aria-label="Filter frames by object"></div>
+    </div>
+
+    <div class="control-block search-text">
+      <label class="control-label" for="search-q">Caption text</label>
+      <div class="search-input-row">
+        <input id="search-q" type="search" maxlength="100" placeholder="e.g. black sedan">
+        <button class="btn btn-ghost" id="search-clear" type="button">Clear</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="frame-grid" id="search-results" aria-busy="true">
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
+  </div>
+</section>

@@ -1,0 +1,79 @@
+<section class="panel static-panel" aria-labelledby="how-title">
+  <div class="panel-head">
+    <div>
+      <p class="eyebrow">Method</p>
+      <h2 id="how-title">How it works</h2>
+    </div>
+    <span class="count-pill">Pipeline</span>
+  </div>
+  <div class="how-grid">
+    <figure class="pipeline-figure">
+      <svg id="pipeline-diagram" viewBox="0 0 360 300" role="img" aria-labelledby="pipeline-title pipeline-desc">
+        <title id="pipeline-title">Offline analysis pipeline feeding the online dashboard</title>
+        <desc id="pipeline-desc">Clips are processed offline into a committed SQLite database; FastAPI serves JSON and media, and the dashboard renders them in the browser.</desc>
+        <defs>
+          <marker id="pipe-arrow-head" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+            <path d="M0 0 L6 3 L0 6 Z"></path>
+          </marker>
+        </defs>
+        <rect class="pipe-zone" x="4" y="4" width="352" height="196" rx="6"></rect>
+        <text class="pipe-zone-label" x="12" y="20">OFFLINE · LAPTOP · RUN ONCE</text>
+
+        <rect class="pipe-box" x="16" y="32" width="96" height="30" rx="4"></rect>
+        <text class="pipe-text" x="64" y="51" text-anchor="middle">clips</text>
+        <rect class="pipe-box" x="132" y="32" width="96" height="30" rx="4"></rect>
+        <text class="pipe-text" x="180" y="51" text-anchor="middle">frame ingest</text>
+        <rect class="pipe-box" x="248" y="32" width="96" height="30" rx="4"></rect>
+        <text class="pipe-text" x="296" y="51" text-anchor="middle">VLM captioning</text>
+
+        <rect class="pipe-box" x="248" y="94" width="96" height="30" rx="4"></rect>
+        <text class="pipe-text" x="296" y="113" text-anchor="middle">telemetry</text>
+        <rect class="pipe-box" x="132" y="94" width="96" height="30" rx="4"></rect>
+        <text class="pipe-text" x="180" y="113" text-anchor="middle">entity memory</text>
+        <rect class="pipe-box" x="16" y="94" width="96" height="30" rx="4"></rect>
+        <text class="pipe-text" x="64" y="113" text-anchor="middle">rule engine</text>
+
+        <rect class="pipe-box" x="132" y="156" width="96" height="30" rx="4"></rect>
+        <text class="pipe-text" x="180" y="175" text-anchor="middle">SQLite DB</text>
+
+        <polyline class="pipe-arrow" points="112,47 132,47" marker-end="url(#pipe-arrow-head)"></polyline>
+        <polyline class="pipe-arrow" points="228,47 248,47" marker-end="url(#pipe-arrow-head)"></polyline>
+        <polyline class="pipe-arrow" points="296,62 296,94" marker-end="url(#pipe-arrow-head)"></polyline>
+        <polyline class="pipe-arrow" points="248,109 228,109" marker-end="url(#pipe-arrow-head)"></polyline>
+        <polyline class="pipe-arrow" points="132,109 112,109" marker-end="url(#pipe-arrow-head)"></polyline>
+        <polyline class="pipe-arrow" points="64,124 64,141 132,141 132,156" marker-end="url(#pipe-arrow-head)"></polyline>
+
+        <rect class="pipe-zone" x="4" y="212" width="352" height="84" rx="6"></rect>
+        <text class="pipe-zone-label" x="12" y="228">ONLINE · RENDER FREE TIER</text>
+        <rect class="pipe-box" x="40" y="242" width="120" height="30" rx="4"></rect>
+        <text class="pipe-text" x="100" y="261" text-anchor="middle">FastAPI JSON</text>
+        <rect class="pipe-box" x="200" y="242" width="120" height="30" rx="4"></rect>
+        <text class="pipe-text" x="260" y="261" text-anchor="middle">dashboard</text>
+        <polyline class="pipe-arrow" points="180,186 180,242" marker-end="url(#pipe-arrow-head)"></polyline>
+        <polyline class="pipe-arrow" points="160,257 200,257" marker-end="url(#pipe-arrow-head)"></polyline>
+      </svg>
+    </figure>
+    <div class="how-copy">
+      <h3>Offline · laptop</h3>
+      <ol class="pipeline-list">
+        <li><strong>Frame ingest</strong> — 2 fps sampling with imageio-ffmpeg; frames and thumbnails written under <span class="mono">data/</span>.</li>
+        <li><strong>VLM captioning</strong> — Gemini/Qwen vision pass, cached by frame content hash; cached frames are never re-sent.</li>
+        <li><strong>Telemetry</strong> — simulated drone path and fixed CCTV positions joined to frames by timestamp; it supplies the zone name.</li>
+        <li><strong>Entity memory</strong> — detections merged by zone, type/colour and time gaps; visits and best-frame thumbnails kept.</li>
+        <li><strong>Rule engine</strong> — seven deterministic rules with severity, cooldown and dedup keys.</li>
+      </ol>
+      <h3>Online · Render free tier</h3>
+      <p>FastAPI reads the committed SQLite file and serves plain JSON plus Range-served video. The dashboard is server-composed HTML and static assets. No key, no build step and no LLM or ffmpeg at request time.</p>
+      <h3>Rules</h3>
+      <ul class="rule-list">
+        <li><span class="sev-dot sev-critical"></span>after-hours person — person in a closed zone</li>
+        <li><span class="sev-dot sev-medium"></span>brief person — unexplained person under 3 s</li>
+        <li><span class="sev-dot sev-high"></span>after-hours vehicle — vehicle in a closed zone</li>
+        <li><span class="sev-dot sev-high"></span>multi-vehicle burst — 3 vehicles within 10 s</li>
+        <li><span class="sev-dot sev-high"></span>low battery — below 20%</li>
+        <li><span class="sev-dot sev-high"></span>altitude out of band — outside 30–120 m</li>
+        <li><span class="sev-dot sev-medium"></span>loitering — person dwelling 10 s or more</li>
+      </ul>
+    </div>
+  </div>
+</section>

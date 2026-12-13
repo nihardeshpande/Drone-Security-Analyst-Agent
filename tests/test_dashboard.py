@@ -4,34 +4,38 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.pages import PAGES
 
-STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "app" / "static"
+JS = STATIC / "js"
+LAYOUT = ROOT / "app" / "templates" / "layout.html"
+
 client = TestClient(app)
 
-PANEL_IDS = (
-    "summary-panel", "summary-text", "kpi-grid",
-    "view-tabs", "tab-console", "tab-experiments", "tab-how",
-    "view-console", "view-experiments", "view-how",
-    "experiments-count", "experiments-status", "experiments-fps",
-    "experiments-merge", "experiments-decision", "experiments-retry",
-    "video-panel", "leg-tabs", "player", "player-status", "timeline",
-    "timeline-markers", "timeline-progress", "timeline-playhead",
-    "caption-panel", "caption-clock", "caption-zone", "caption-text",
-    "replay-controls", "replay-start", "replay-speed", "replay-status",
-    "alert-feed", "alert-filters", "alert-count", "alert-list",
-    "alert-mode", "mode-real", "mode-simulated", "alert-mode-note",
-    "map-panel", "site-map", "map-readout", "map-status",
-    "telemetry-panel", "altitude-chart", "battery-chart",
-    "telemetry-readout", "telemetry-status", "telemetry-note",
-    "event-log", "event-list",
-    "frame-search", "search-legs", "search-from", "search-to",
-    "search-from-label", "search-to-label", "search-chips", "search-q",
-    "search-clear", "search-count", "search-results",
-    "entity-grid-section", "entity-grid", "entity-count",
-    "chat-panel", "chat-log", "chat-suggestions", "chat-form",
-    "chat-input", "chat-send", "chat-status",
-    "toast-region",
-)
+PANEL_IDS = {
+    "/": ("summary-text", "kpi-grid", "latest-alert-list"),
+    "/video": ("player", "timeline", "site-map", "altitude-chart"),
+    "/alerts": ("alert-list", "alert-filters"),
+    "/events": ("event-list",),
+    "/search": ("search-results",),
+    "/entities": ("entity-grid",),
+    "/assistant": ("chat-form",),
+    "/experiments": ("experiments-fps",),
+    "/telemetry": ("telemetry-placeholder",),
+    "/reports": ("reports-placeholder",),
+    "/how-it-works": ("pipeline-diagram",),
+}
+
+NAV_PATHS = [
+    "/", "/video", "/alerts", "/events", "/search", "/entities",
+    "/telemetry", "/assistant", "/reports", "/experiments", "/how-it-works",
+]
+
+NAV_LABELS = [
+    "Overview", "Video", "Alerts", "Events", "Search", "Entities",
+    "Telemetry", "Assistant", "Reports", "Experiments", "How it works",
+]
 
 API_PATHS = (
     "/api/summary", "/api/kpis", "/api/legs", "/api/alerts",
@@ -39,113 +43,234 @@ API_PATHS = (
     "/api/telemetry", "/api/scenarios", "/api/experiments", "/api/qa",
 )
 
-CHART_SCRIPT = "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+STATE_COPY = (
+    "Loading", "No alerts", "No events", "No frames match", "No entities",
+    "Video unavailable", "Retry", "Thinking", "Captions load",
+    "No flight telemetry", "Charts unavailable", "Replay stopped",
+    "Replay complete", "No simulated scenarios",
+    "Loading experiment results", "No experiment results yet",
+    "Results unavailable",
+)
 
 
-def test_dashboard_page_served():
-    response = client.get("/")
+def rendered(path):
+    response = client.get(path)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-
-    body = response.text
-    assert "Drone Security Analyst" in body
-    assert 'id="main"' in body
-    assert '<video id="player" controls' in body
-    assert "The mission-control dashboard arrives in feature 9" not in body
-
-    for panel_id in PANEL_IDS:
-        assert f'id="{panel_id}"' in body, f"missing panel #{panel_id}"
+    return response.text
 
 
-def test_dashboard_assets_served():
+def nav_block(body):
+    match = re.search(r'<nav class="primary-nav"[^>]*>(.*?)</nav>', body, re.S)
+    assert match, "missing primary nav"
+    return match.group(1)
+
+
+def script_sources(body):
+    return re.findall(r'<script[^>]+src="([^"]+)"', body)
+
+
+def read_js(name):
+    return (JS / name).read_text(encoding="utf-8")
+
+
+def test_page_routes_served():
+    for page in PAGES:
+        body = rendered(page["path"])
+        assert "Drone Security Analyst" in body
+        assert 'id="main"' in body
+        assert 'class="skip-link"' in body
+        assert '<nav class="primary-nav"' in body
+        assert "The mission-control dashboard arrives in feature 9" not in body
+        for panel_id in PANEL_IDS[page["path"]]:
+            assert f'id="{panel_id}"' in body, f"{page['path']} missing #{panel_id}"
+
+
+def test_pages_do_not_leak_each_others_panels():
+    overview = rendered("/")
+    for panel_id in ("player", "alert-list", "chat-form", "search-results"):
+        assert f'id="{panel_id}"' not in overview
+
+    video = rendered("/video")
+    for panel_id in ("chat-form", "entity-grid", "search-results"):
+        assert f'id="{panel_id}"' not in video
+
+    alerts = rendered("/alerts")
+    assert 'id="player"' not in alerts
+    assert 'id="chat-form"' not in alerts
+
+
+def test_nav_is_shared_and_active():
+    for page in PAGES:
+        body = rendered(page["path"])
+        nav = nav_block(body)
+        hrefs = re.findall(r'href="([^"]+)"', nav)
+        assert hrefs == NAV_PATHS
+        labels = re.findall(r'>([^<]+)</a>', nav)
+        assert labels == NAV_LABELS
+
+        active = re.findall(r'<a class="nav-link is-active" href="([^"]+)" aria-current="page">', nav)
+        assert active == [page["path"]]
+        assert nav.count('aria-current="page"') == 1
+        assert "http://" not in nav
+        assert "https://" not in nav
+
+
+def test_page_titles_and_descriptions():
+    for page in PAGES:
+        body = rendered(page["path"])
+        assert re.search(r'<title>(.*?)</title>', body, re.S).group(1) == page["title"]
+        description = re.search(r'<meta name="description" content="([^"]+)"', body)
+        assert description, f"{page['path']} missing description"
+        assert description.group(1) == page["description"]
+
+
+def test_assets_served():
     css = client.get("/static/styles.css")
     assert css.status_code == 200
     assert css.headers["content-type"].startswith("text/css")
     assert "--critical" in css.text
 
-    script = client.get("/static/app.js")
-    assert script.status_code == 200
-    assert "javascript" in script.headers["content-type"]
+    for script in (
+        "js/core.js", "js/overview.js", "js/video.js", "js/alerts.js",
+        "js/events.js", "js/search.js", "js/entities.js",
+        "js/assistant.js", "js/experiments.js",
+    ):
+        response = client.get(f"/static/{script}")
+        assert response.status_code == 200
+        assert "javascript" in response.headers["content-type"]
 
+    vendor = client.get("/static/vendor/chart.umd.min.js")
+    assert vendor.status_code == 200
+    assert "javascript" in vendor.headers["content-type"]
+
+    favicon = client.get("/static/favicon.svg")
+    assert favicon.status_code == 200
     assert client.get("/static/nope.js").status_code == 404
 
 
-def test_dashboard_references_every_endpoint():
-    source = (STATIC / "app.js").read_text(encoding="utf-8")
+def test_no_cdn_scripts():
+    for page in PAGES:
+        body = rendered(page["path"])
+        sources = script_sources(body)
+        allowed = {"/static/js/core.js"}
+        allowed.update(f"/static/{script}" for script in page["scripts"])
+        if page["key"] == "video":
+            allowed.add("/static/vendor/chart.umd.min.js")
+        assert set(sources) <= allowed, (page["path"], sources)
+        assert "cdn.tailwindcss.com" not in body
+        assert "cdn.jsdelivr.net" not in body
+        assert "https://fonts.googleapis.com" in body
+
+
+def test_script_order():
+    sources = script_sources(rendered("/video"))
+    assert sources == [
+        "/static/vendor/chart.umd.min.js",
+        "/static/js/core.js",
+        "/static/js/video.js",
+    ]
+
+    for page in PAGES:
+        if page["key"] == "video":
+            continue
+        sources = script_sources(rendered(page["path"]))
+        assert sources[0] == "/static/js/core.js"
+        expected = ["/static/js/core.js"] + [
+            f"/static/{script}" for script in page["scripts"]
+        ]
+        assert sources == expected
+
+
+def test_shared_helpers_and_no_duplication():
+    core = read_js("core.js")
+    for helper in (
+        "apiGet", "apiPost", "esc", "clock", "clockFromMs", "offsetLabel",
+        "shortOffset", "humanize", "titleCase", "severityLabel", "ruleLabel",
+        "entityTitle", "plural", "colorHex", "skeletonRows", "skeletonCards",
+        "showError", "showEmpty", "focusPressed", "prefersReducedMotion",
+        "readParams", "updateParams", "resolveLeg", "videoLink",
+    ):
+        assert helper in core, f"core.js missing {helper}"
+
+    for path in JS.glob("*.js"):
+        source = path.read_text(encoding="utf-8")
+        for forbidden in ("http://", "eval(", "new Function", "localStorage", "sessionStorage", "document.cookie"):
+            assert forbidden not in source, f"{path.name} contains {forbidden}"
+
+    for path in JS.glob("*.js"):
+        if path.name == "core.js":
+            continue
+        source = path.read_text(encoding="utf-8")
+        assert "DSA" in source, f"{path.name} does not use the shared helpers"
+        for duplicate in ("function esc(", "function clock(", "function apiGet(", "function severityLabel("):
+            assert duplicate not in source, f"{path.name} redefines {duplicate}"
+
+
+def test_dashboard_references_every_used_endpoint():
+    all_page_source = "\n".join(
+        path.read_text(encoding="utf-8") for path in JS.glob("*.js")
+    )
     for path in API_PATHS:
-        assert path in source, f"dashboard does not call {path}"
+        assert path in all_page_source, f"dashboard does not call {path}"
     for field in ("video_url", "evidence_url", "thumb_url"):
-        assert field in source, f"dashboard does not use {field}"
-    assert "http://" not in source
-    assert "eval(" not in source
-    assert "new Function" not in source
+        assert field in all_page_source, f"dashboard does not use {field}"
 
 
-def test_dashboard_script_allowlist():
-    body = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert 'src="https://cdn.tailwindcss.com"' in body
-    assert CHART_SCRIPT in body
-    assert 'src="/static/app.js" defer' in body
-    assert "https://fonts.googleapis.com" in body
+def test_deep_link_contract():
+    core = read_js("core.js")
+    assert "URLSearchParams" in core
+    assert "history.replaceState" in core
+    assert "resolveLeg" in core
+    assert "videoLink" in core
+    assert "leg[abc]" in core
+    assert "leg[123]" in core
 
-    scripts = re.findall(r'<script[^>]+src="([^"]+)"', body)
-    assert scripts, "no scripts found"
-    assert all(
-        src in ("https://cdn.tailwindcss.com", CHART_SCRIPT, "/static/app.js")
-        for src in scripts
-    ), scripts
-    assert 'src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer' in body
-    assert "onsubmit=" not in body
+    search = read_js("search.js")
+    for key in ("leg", "from", "to", "objects", "q"):
+        assert f'params.get("{key}")' in search
+        assert key in search
+    assert "/video?leg=" in core
+
+    alerts = read_js("alerts.js")
+    for key in ("severity", "zone", "source"):
+        assert f'params.get("{key}")' in alerts
+
+    video = read_js("video.js")
+    assert 'params.get("leg")' in video
+    assert 'params.get("t")' in video
+
+    for path in JS.glob("*.js"):
+        if path.name == "video.js":
+            continue
+        assert "seekTo" not in path.read_text(encoding="utf-8"), f"{path.name} seeks the player"
 
 
-def test_dashboard_panels_have_states():
-    source = (STATIC / "app.js").read_text(encoding="utf-8")
-    body = (STATIC / "index.html").read_text(encoding="utf-8")
-    for phrase in (
-        "Loading", "No alerts", "No events", "No frames match", "No entities",
-        "Video unavailable", "Retry", "Thinking", "Captions load",
-        "No flight telemetry", "Charts unavailable", "Replay stopped",
-        "Replay complete", "No simulated scenarios",
-        "Loading experiment results", "No experiment results yet",
-        "Results unavailable",
+def test_states_preserved():
+    all_page_source = "\n".join(
+        path.read_text(encoding="utf-8") for path in JS.glob("*.js")
+    )
+    for phrase in STATE_COPY:
+        assert phrase in all_page_source, f"missing state copy: {phrase}"
+    assert "aria-busy" in all_page_source
+    assert "AbortController" in read_js("search.js")
+    assert "Not run yet" in rendered("/experiments")
+
+
+def test_placeholders_do_not_fetch():
+    for path, copy in (
+        ("/telemetry", "/video"),
+        ("/reports", "/alerts"),
     ):
-        assert phrase in source, f"missing state copy: {phrase}"
-    assert "Not run yet" in body
-    assert "aria-busy" in source
-    assert "AbortController" in source
+        body = rendered(path)
+        assert "Placeholder" in body
+        assert "static-lede" in body
+        sources = script_sources(body)
+        assert sources == ["/static/js/core.js"]
+        assert f'href="{copy}"' in body
 
 
-def test_dashboard_views_and_map():
-    body = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert body.count('role="tablist"') == 1
-    assert body.count('role="tab"') == 3
-    assert body.count('role="tabpanel"') == 3
-    assert body.count('aria-selected="true"') == 1
-    assert 'id="tab-console"' in body and 'aria-selected="true"' in body
-
-    for zone in ("perimeter_street", "basement_exit", "main_gate"):
-        assert f'data-zone="{zone}"' in body
-    for marker in ("telemetry-path", "drone-marker", "camera-marker"):
-        assert f'id="{marker}"' in body
-    assert 'id="site-map"' in body and 'role="img"' in body
-    assert "<title id=\"map-svg-title\"" in body
-    assert "<desc id=\"map-svg-desc\"" in body
-
-
-def test_dashboard_wow_source_contract():
-    source = (STATIC / "app.js").read_text(encoding="utf-8")
-    for token in (
-        "playbackRate", "playbackCursor", "timeupdate", "requestAnimationFrame",
-        "window.Chart", "fireDueAlerts", "pulseZone",
-        "loadExperiments", "experimentTable", "experiments-decision",
-    ):
-        assert token in source, f"missing dashboard capability: {token}"
-    assert "http://" not in source
-    assert "eval(" not in source
-    assert "new Function" not in source
-
-
-def test_static_mount_does_not_shadow_api():
+def test_no_api_or_media_shadowing():
     api_missing = client.get("/api/definitely-not-a-route")
     assert api_missing.status_code == 404
     assert api_missing.headers["content-type"].startswith("application/json")
@@ -154,12 +279,35 @@ def test_static_mount_does_not_shadow_api():
     assert media_missing.status_code == 404
     assert media_missing.headers["content-type"].startswith("application/json")
 
+    page_missing = client.get("/definitely-not-a-page")
+    assert page_missing.status_code == 404
+    assert page_missing.headers["content-type"].startswith("application/json")
 
-def test_dashboard_is_self_contained():
-    html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert 'href="/static/styles.css"' in html
-    assert "/docs" in html
 
-    source = (STATIC / "app.js").read_text(encoding="utf-8")
-    for forbidden in ("localStorage", "sessionStorage", "document.cookie"):
-        assert forbidden not in source
+def test_keyboard_and_a11y_source():
+    for page in PAGES:
+        body = rendered(page["path"])
+        assert body.count('class="skip-link"') == 1
+        assert body.count('<nav class="primary-nav"') == 1
+        assert body.count('aria-current="page"') == 1
+        assert body.count("<h1>") == 1
+        assert body.count("<main id=\"main\">") == 1
+
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    for token in (
+        ":focus-visible", "prefers-reduced-motion", "--accent: #38BDF8",
+        "--critical: #F43F5E", "--radius: 10px",
+    ):
+        assert token in css
+    for token in ("aria-pressed", "aria-busy", "aria-label"):
+        assert token in "\n".join(
+            path.read_text(encoding="utf-8") for path in JS.glob("*.js")
+        )
+
+
+def test_layout_is_one_document():
+    layout = LAYOUT.read_text(encoding="utf-8")
+    for token in ("{{TITLE}}", "{{DESCRIPTION}}", "{{NAV}}", "{{BODY}}", "{{SCRIPTS}}"):
+        assert token in layout
+    assert 'id="main"' in layout
+    assert 'id="toast-region"' in layout

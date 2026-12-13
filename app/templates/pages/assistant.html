@@ -1,0 +1,19 @@
+<section class="panel chat-panel" id="chat-panel" aria-labelledby="chat-title">
+  <div class="panel-head">
+    <div>
+      <p class="eyebrow">Ask</p>
+      <h2 id="chat-title">Investigate</h2>
+    </div>
+    <span class="count-pill">QA</span>
+  </div>
+  <div class="chat-log" id="chat-log" aria-live="polite">
+    <p class="chat-empty">Ask a question to start.</p>
+  </div>
+  <div class="chip-row" id="chat-suggestions" role="group" aria-label="Suggested questions"></div>
+  <form class="chat-form" id="chat-form">
+    <label class="sr-only" for="chat-input">Ask a question</label>
+    <input id="chat-input" type="text" maxlength="500" required placeholder="Ask about objects, entities or alerts…">
+    <button class="btn btn-primary" id="chat-send" type="submit">Ask</button>
+  </form>
+  <p class="chat-status" id="chat-status" role="status"></p>
+</section>
