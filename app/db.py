@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS vlm_cache (
     content_hash TEXT PRIMARY KEY,
     frame_id INTEGER NOT NULL UNIQUE REFERENCES frames(id),
     caption TEXT NOT NULL,
+    raw_caption TEXT,
+    objects_json TEXT,
     model TEXT NOT NULL,
     response_json TEXT NOT NULL
 );
@@ -148,6 +150,10 @@ ALERT_COLUMNS = {
 EVENT_COLUMNS = {
     "kind": "TEXT NOT NULL DEFAULT 'first_seen' CHECK (kind IN ('first_seen','left'))",
 }
+VLM_CACHE_COLUMNS = {
+    "raw_caption": "TEXT",
+    "objects_json": "TEXT",
+}
 
 
 def _add_missing_columns(conn, table, columns) -> None:
@@ -161,4 +167,5 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
     _add_missing_columns(conn, "alerts", ALERT_COLUMNS)
     _add_missing_columns(conn, "events", EVENT_COLUMNS)
+    _add_missing_columns(conn, "vlm_cache", VLM_CACHE_COLUMNS)
     conn.commit()

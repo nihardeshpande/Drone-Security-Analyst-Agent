@@ -70,6 +70,29 @@ OBJECT_CHIPS = {
 # The VLM emits both spellings; a chip color matches every alias.
 COLOR_ALIASES = {"grey": ("grey", "gray")}
 
+# Deterministic display captions (feature 17). Raw VLM captions are preserved
+# in vlm_cache.raw_caption; the display caption is a pure function of the
+# frame's canonical detections and zone. Labels/colors are canonicalized so
+# identical detection sets always produce identical captions.
+CAPTION = {
+    "max_words": 20,
+    "min_display_ms": 1000,
+    "vehicle_classes": {
+        "car": ("car", "sedan", "suv", "pickup"),
+        "van": ("van",),
+        "truck": ("truck", "trailer"),
+    },
+    "vehicle_class_order": ("car", "van", "truck", "vehicle"),
+    "worker_labels": ("worker",),
+    "person_class_order": ("person", "worker"),
+    "color_aliases": {"gray": "grey", "dark": "black"},
+    "color_order": (
+        "black", "white", "grey", "silver", "red", "blue",
+        "green", "yellow", "orange", "brown",
+    ),
+    "zone_fallback": "in view",
+}
+
 LOW_BATTERY_PCT = 20
 
 # Feature 13 sampling + merge spike. fps_targets are video_offset windows used
@@ -112,9 +135,21 @@ EPISODE_GAP_S = 4.0
 # Zone schedules and rule settings (feature 6). Open hours are site-clock
 # HH:MM taken from the telemetry ts; None means the zone is always open.
 ZONE_SCHEDULES = {
-    "perimeter_street": {"open_hours": None, "event_phrase": "on the perimeter street"},
-    "basement_exit": {"open_hours": ("08:00", "18:00"), "event_phrase": "exiting the basement"},
-    "main_gate": {"open_hours": ("08:00", "18:00"), "event_phrase": "at the main gate"},
+    "perimeter_street": {
+        "open_hours": None,
+        "event_phrase": "on the perimeter street",
+        "caption_phrase": "on the perimeter street",
+    },
+    "basement_exit": {
+        "open_hours": ("08:00", "18:00"),
+        "event_phrase": "exiting the basement",
+        "caption_phrase": "at the basement exit",
+    },
+    "main_gate": {
+        "open_hours": ("08:00", "18:00"),
+        "event_phrase": "at the main gate",
+        "caption_phrase": "at the main gate",
+    },
 }
 
 # Rule severity, cooldown and thresholds; dict order is the deterministic

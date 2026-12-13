@@ -41,7 +41,7 @@ ENTITY_KEYS = {
 }
 FRAME_KEYS = {
     "id", "leg", "ts", "video_offset", "image_path", "thumb_path",
-    "thumb_url", "caption", "zone",
+    "thumb_url", "caption", "raw_caption", "objects", "zone",
 }
 EVENT_KEYS = {
     "id", "ts", "zone", "leg", "video_offset", "entity_id", "frame_id",
@@ -331,6 +331,22 @@ def test_frames_search(client):
     assert len(client.get("/api/frames/search?q=").json()) == 6
     assert len(client.get("/api/frames/search?objects=").json()) == 6
     assert client.get("/api/frames/search?q=NEAR(").json() == []
+    assert rows[0]["raw_caption"] is None
+    assert rows[0]["objects"] == []
+
+
+def test_frames_at(client):
+    frame = client.get("/api/frames/at?leg=A&t=0.6").json()
+    assert frame["video_offset"] == 0.5
+    assert frame["caption"] == CAPTIONS[("A", 1)]
+    assert set(frame) == FRAME_KEYS
+
+    assert client.get("/api/frames/at?leg=A&t=0").json()["video_offset"] == 0.0
+    assert client.get("/api/frames/at?leg=A&t=99").json()["video_offset"] == 1.0
+    assert client.get("/api/frames/at?leg=A&t=-1").status_code == 404
+    assert client.get("/api/frames/at?leg=Z&t=0").status_code == 404
+    assert client.get("/api/frames/at?leg=A").status_code == 422
+    assert client.get("/api/frames/at?t=0").status_code == 422
 
 
 def test_entities_list_and_detail(client):

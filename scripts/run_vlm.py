@@ -15,6 +15,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from app.captions import build_caption, objects_json as caption_objects_json
 from app.config import DATA_DIR, LEGS, ROOT, VLM
 from app.db import connect, init_db
 from app.perception import bbox_to_text, parse_vlm_response
@@ -36,19 +37,30 @@ FRAME_QUERY = "SELECT id, image_path FROM frames WHERE leg = ? ORDER BY video_of
 
 SELECT_CACHE = "SELECT content_hash, response_json FROM vlm_cache WHERE content_hash = ?"
 SELECT_FRAME_CACHE = "SELECT 1 FROM vlm_cache WHERE frame_id = ?"
+ZONE_QUERY = """
+SELECT t.zone FROM frames f
+LEFT JOIN telemetry t ON t.leg = f.leg AND t.ts = f.ts
+WHERE f.id = ?
+"""
 
 INSERT_CACHE = """
-INSERT INTO vlm_cache (content_hash, frame_id, caption, model, response_json)
-VALUES (:content_hash, :frame_id, :caption, :model, :response_json)
+INSERT INTO vlm_cache
+    (content_hash, frame_id, caption, raw_caption, objects_json, model, response_json)
+VALUES
+    (:content_hash, :frame_id, :caption, :raw_caption, :objects_json, :model, :response_json)
 ON CONFLICT(content_hash) DO UPDATE SET
     caption = excluded.caption,
+    raw_caption = excluded.raw_caption,
+    objects_json = excluded.objects_json,
     model = excluded.model,
     response_json = excluded.response_json
 """
 
 INSERT_CACHE_IF_NEW = """
-INSERT INTO vlm_cache (content_hash, frame_id, caption, model, response_json)
-VALUES (:content_hash, :frame_id, :caption, :model, :response_json)
+INSERT INTO vlm_cache
+    (content_hash, frame_id, caption, raw_caption, objects_json, model, response_json)
+VALUES
+    (:content_hash, :frame_id, :caption, :raw_caption, :objects_json, :model, :response_json)
 ON CONFLICT(content_hash) DO NOTHING
 """
 
@@ -245,11 +257,26 @@ def call_with_retries(detector, image_path, sleep=time.sleep):
 
 
 def write_result(conn, frame_id, digest, result, model, overwrite=True):
-    """Persist one frame's cache row and detections in a single transaction."""
+    """Persist one frame's cache row and detections in a single transaction.
+
+    ``caption`` is the deterministic display text; the model sentence is kept
+    in ``raw_caption`` so search and debugging retain the original prose.
+    """
+    zone_row = conn.execute(ZONE_QUERY, (frame_id,)).fetchone()
+    zone = zone_row["zone"] if zone_row is not None else None
+    caption = build_caption(
+        [
+            (detection.kind, detection.label, detection.color)
+            for detection in result.detections
+        ],
+        zone,
+    )
     cache_row = {
         "content_hash": digest,
         "frame_id": frame_id,
-        "caption": result.caption,
+        "caption": caption.text,
+        "raw_caption": result.caption,
+        "objects_json": caption_objects_json(caption),
         "model": model,
         "response_json": _response_json(result),
     }
@@ -261,7 +288,7 @@ def write_result(conn, frame_id, digest, result, model, overwrite=True):
             "color": detection.color,
             "bbox": bbox_to_text(detection.bbox),
             "conf": detection.conf,
-            "caption": result.caption,
+            "caption": caption.text,
         }
         for detection in result.detections
     ]

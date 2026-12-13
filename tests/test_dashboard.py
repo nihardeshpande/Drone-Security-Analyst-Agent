@@ -15,7 +15,7 @@ client = TestClient(app)
 
 PANEL_IDS = {
     "/": ("summary-text", "kpi-grid", "latest-alert-list"),
-    "/video": ("player", "timeline", "site-map", "altitude-chart"),
+    "/video": ("player", "timeline", "caption-objects", "site-map", "altitude-chart"),
     "/alerts": ("alert-list", "alert-filters"),
     "/events": ("event-list",),
     "/search": ("search-results",),
@@ -189,7 +189,7 @@ def test_shared_helpers_and_no_duplication():
         "shortOffset", "humanize", "titleCase", "severityLabel", "ruleLabel",
         "entityTitle", "plural", "colorHex", "skeletonRows", "skeletonCards",
         "showError", "showEmpty", "focusPressed", "prefersReducedMotion",
-        "readParams", "updateParams", "resolveLeg", "videoLink",
+        "readParams", "updateParams", "resolveLeg", "videoLink", "captionAt",
     ):
         assert helper in core, f"core.js missing {helper}"
 
@@ -197,6 +197,27 @@ def test_shared_helpers_and_no_duplication():
         source = path.read_text(encoding="utf-8")
         for forbidden in ("http://", "eval(", "new Function", "localStorage", "sessionStorage", "document.cookie"):
             assert forbidden not in source, f"{path.name} contains {forbidden}"
+
+
+def test_caption_hold_contract():
+    core = read_js("core.js")
+    video = read_js("video.js")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    page = rendered("/video")
+
+    assert "function captionAt" in core
+    assert "DSA.captionAt" in video
+    assert "+ 0.25" not in video
+    assert "captionHoldMs" in video
+    assert "dataset.minDisplayMs" in video
+    assert "playbackRate" in video
+    assert "textContent = found.caption" in video
+    assert "renderObjects" in video
+    assert 'id="caption-objects"' in page
+    assert 'data-min-display-ms="1000"' in page
+    assert ".caption-objects" in css
+    assert ".object-chip" in css
+    assert "min-height: 4.5em" in css
 
     for path in JS.glob("*.js"):
         if path.name == "core.js":

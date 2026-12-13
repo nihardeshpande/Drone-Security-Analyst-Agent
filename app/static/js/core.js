@@ -238,6 +238,16 @@
     return `/video?leg=${encodeURIComponent(leg)}&t=${seconds.toFixed(1)}`;
   }
 
+  function captionAt(rows, t) {
+    let found = null;
+    const time = Number(t);
+    for (const row of rows || []) {
+      if (Number(row.video_offset) <= time + 1e-6) found = row;
+      else break;
+    }
+    return found;
+  }
+
   window.DSA = {
     API,
     SEVERITIES,
@@ -269,5 +279,6 @@
     updateParams,
     resolveLeg,
     videoLink,
+    captionAt,
   };
 })();

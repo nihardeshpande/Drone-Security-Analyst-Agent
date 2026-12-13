@@ -3,6 +3,7 @@ import sqlite3
 
 import pytest
 
+from app.captions import build_caption
 from app.db import connect, init_db
 from app.perception import Detection, PerceptionResult
 from scripts import run_vlm
@@ -96,6 +97,10 @@ def test_schema_creates_tables(tmp_path):
     assert {"frames", "vlm_cache", "detections"} <= tables
     indexes = {row["name"] for row in conn.execute("PRAGMA index_list('detections')")}
     assert "idx_detections_kind_label" in indexes
+    cache_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info('vlm_cache')")
+    }
+    assert {"raw_caption", "objects_json"} <= cache_columns
 
     frame_id = conn.execute("SELECT id FROM frames LIMIT 1").fetchone()["id"]
     with pytest.raises(sqlite3.IntegrityError):
@@ -114,12 +119,24 @@ def test_full_pass_fake(tmp_path):
     assert stats == {"frames": 2, "cached": 0, "calls": 2, "failed": 0}
     assert _row_counts(conn) == (2, 4)
 
+    expected = build_caption(
+        [(d.kind, d.label, d.color) for d in RESULT.detections], None
+    ).text
+    assert expected == "One white car in view; one person."
     captions = {row["caption"] for row in conn.execute("SELECT caption FROM vlm_cache")}
-    assert captions == {RESULT.caption}
+    assert captions == {expected}
+    raw_captions = {
+        row["raw_caption"] for row in conn.execute("SELECT raw_caption FROM vlm_cache")
+    }
+    assert raw_captions == {RESULT.caption}
     detection_captions = {
         row["caption"] for row in conn.execute("SELECT caption FROM detections")
     }
-    assert detection_captions == {RESULT.caption}
+    assert detection_captions == {expected}
+    objects = [
+        row["objects_json"] for row in conn.execute("SELECT objects_json FROM vlm_cache")
+    ]
+    assert all(objects)
 
     sedan = conn.execute(
         "SELECT bbox, conf FROM detections WHERE label = 'sedan' LIMIT 1"
@@ -151,7 +168,10 @@ def test_rerun_zero_calls(tmp_path):
     first_detector = FakeDetector()
     _run(conn, data_dir, first_detector)
     snapshot = sorted(
-        (row["frame_id"], row["caption"], row["content_hash"])
+        (
+            row["frame_id"], row["caption"], row["raw_caption"],
+            row["objects_json"], row["content_hash"],
+        )
         for row in conn.execute("SELECT * FROM vlm_cache")
     )
     detections_before = sorted(
@@ -165,7 +185,10 @@ def test_rerun_zero_calls(tmp_path):
     assert stats["calls"] == 0
     assert stats["cached"] == 2
     assert sorted(
-        (row["frame_id"], row["caption"], row["content_hash"])
+        (
+            row["frame_id"], row["caption"], row["raw_caption"],
+            row["objects_json"], row["content_hash"],
+        )
         for row in conn.execute("SELECT * FROM vlm_cache")
     ) == snapshot
     assert sorted(
@@ -184,8 +207,16 @@ def test_force_overwrites(tmp_path):
     assert detector.calls == 2
     assert stats["calls"] == 2
     assert _row_counts(conn) == (2, 2)
+    expected = build_caption(
+        [(d.kind, d.label, d.color) for d in UPDATED.detections], None
+    ).text
+    assert expected == "One black car in view."
     captions = {row["caption"] for row in conn.execute("SELECT caption FROM vlm_cache")}
-    assert captions == {UPDATED.caption}
+    assert captions == {expected}
+    raw_captions = {
+        row["raw_caption"] for row in conn.execute("SELECT raw_caption FROM vlm_cache")
+    }
+    assert raw_captions == {UPDATED.caption}
     conn.close()
 
 

@@ -16,6 +16,7 @@
     captions: new Map(),
     captionErrors: new Map(),
     captionLoading: new Set(),
+    caption: { row: null, shownAt: 0 },
     telemetryByLeg: new Map(),
     telemetryErrors: new Map(),
     charts: { altitude: null, battery: null },
@@ -102,6 +103,7 @@
     renderLegTabs();
 
     if (changed) {
+      resetCaption();
       loadLegVideo(leg, offset);
       updateTimelineEnd(leg);
       loadTimelineForLeg(legId);
@@ -143,7 +145,7 @@
     if (player.readyState >= 1) {
       const duration = Number(player.duration);
       player.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(target, duration) : target;
-      onTimeUpdate();
+      onTimeUpdate(true);
     } else {
       state.pendingSeek = target;
     }
@@ -159,10 +161,10 @@
       player.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(target, duration) : target;
     }
     if (state.pendingAutoplay && state.replay.active) applyReplayPlayback();
-    onTimeUpdate();
+    onTimeUpdate(true);
   }
 
-  function onTimeUpdate() {
+  function onTimeUpdate(immediate) {
     const player = $("player");
     const leg = currentLeg();
     if (!leg || !(Number(leg.duration_sec) > 0)) return;
@@ -172,7 +174,7 @@
     $("timeline-progress").style.width = `${ratio * 100}%`;
     $("timeline-playhead").style.left = `${ratio * 100}%`;
     $("timeline-now").textContent = DSA.offsetLabel(seconds);
-    updateCaption(seconds);
+    updateCaption(seconds, immediate === true);
     renderMapTelemetry(seconds);
     updateTelemetryCursor(seconds);
     fireDueAlerts(seconds);
@@ -295,16 +297,14 @@
       if (state.leg === legId && rows.length && rows[0].thumb_url) {
         $("player").poster = rows[0].thumb_url;
       }
-      if (state.leg === legId) updateCaption($("player").currentTime || 0);
+      if (state.leg === legId) updateCaption($("player").currentTime || 0, true);
       return;
     }
 
     state.captionLoading.add(legId);
     state.captionErrors.delete(legId);
     if (state.leg === legId) {
-      $("caption-text").textContent = "Captions load with the video.";
-      $("caption-clock").textContent = "--:--:--";
-      $("caption-zone").textContent = "—";
+      showCaptionPlaceholder("Captions load with the video.");
     }
 
     try {
@@ -315,7 +315,7 @@
       state.captions.set(legId, rows);
       if (state.leg === legId) {
         if (rows.length && rows[0].thumb_url) $("player").poster = rows[0].thumb_url;
-        updateCaption($("player").currentTime || 0);
+        updateCaption($("player").currentTime || 0, true);
       }
     } catch (error) {
       if (state.leg === legId) {
@@ -327,42 +327,71 @@
     }
   }
 
-  function updateCaption(seconds) {
+  function captionHoldMs() {
+    const panel = $("caption-panel");
+    const base = Number(panel && panel.dataset.minDisplayMs) || 1000;
+    const rate = Math.max(1, Number($("player").playbackRate) || 1);
+    return base / rate;
+  }
+
+  function renderObjects(objects) {
+    const box = $("caption-objects");
+    if (!box) return;
+    box.textContent = "";
+    (Array.isArray(objects) ? objects : []).forEach((object) => {
+      const chip = document.createElement("li");
+      chip.className = "object-chip";
+      chip.textContent = object && object.text ? object.text : "";
+      box.appendChild(chip);
+    });
+  }
+
+  function resetCaption() {
+    state.caption = { row: null, shownAt: 0 };
+    renderObjects([]);
+  }
+
+  function showCaptionPlaceholder(message) {
+    $("caption-text").textContent = message;
+    $("caption-clock").textContent = "--:--:--";
+    $("caption-zone").textContent = "—";
+    resetCaption();
+  }
+
+  function updateCaption(seconds, immediate) {
     if (state.captionErrors.has(state.leg)) return;
 
     const rows = state.captions.get(state.leg);
-    const text = $("caption-text");
     const time = Math.max(0, Number(seconds) || 0);
 
     if (rows === undefined) {
-      text.textContent = "Captions load with the video.";
-      $("caption-clock").textContent = "--:--:--";
-      $("caption-zone").textContent = "—";
+      showCaptionPlaceholder("Captions load with the video.");
       return;
     }
     if (!rows.length) {
-      text.textContent = "No captions for this leg.";
-      $("caption-clock").textContent = "--:--:--";
-      $("caption-zone").textContent = "—";
+      showCaptionPlaceholder("No captions for this leg.");
       return;
     }
 
-    let found = null;
-    for (const row of rows) {
-      if (Number(row.video_offset) <= time + 0.25) found = row;
-      else break;
-    }
-
+    const found = DSA.captionAt(rows, time);
     if (!found) {
-      text.textContent = "No caption for this moment.";
-      $("caption-clock").textContent = "--:--:--";
-      $("caption-zone").textContent = "—";
+      showCaptionPlaceholder("No caption for this moment.");
       return;
     }
 
-    text.textContent = found.caption || "No caption for this frame.";
+    const displayed = state.caption.row;
+    if (displayed && displayed.caption === found.caption) return;
+
+    const now = Date.now();
+    if (!immediate && displayed && now - state.caption.shownAt < captionHoldMs()) {
+      return;
+    }
+
+    state.caption = { row: found, shownAt: now };
+    $("caption-text").textContent = found.caption || "No caption for this frame.";
     $("caption-clock").textContent = DSA.clock(found.ts);
     $("caption-zone").textContent = DSA.humanize(found.zone) || "unknown zone";
+    renderObjects(found.objects || []);
   }
 
   function showCaptionError(legId, message, retry) {
@@ -373,6 +402,7 @@
     if (button) button.addEventListener("click", retry);
     $("caption-clock").textContent = "--:--:--";
     $("caption-zone").textContent = "—";
+    resetCaption();
   }
 
   /* ---------- Patrol map ---------- */
@@ -972,7 +1002,7 @@
 
   function init() {
     const player = $("player");
-    player.addEventListener("timeupdate", onTimeUpdate);
+    player.addEventListener("timeupdate", () => onTimeUpdate(false));
     player.addEventListener("loadedmetadata", onLoadedMetadata);
     player.addEventListener("ended", onVideoEnded);
     player.addEventListener("error", () => {

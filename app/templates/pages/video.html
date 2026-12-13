@@ -40,12 +40,13 @@
       <span class="replay-status" id="replay-status" role="status"></span>
     </div>
 
-    <div class="caption-panel" id="caption-panel" aria-label="Synced caption">
+    <div class="caption-panel" id="caption-panel" data-min-display-ms="{{CAPTION_MIN_MS}}" aria-label="Synced caption">
       <div class="caption-meta">
         <span class="mono" id="caption-clock">--:--:--</span>
         <span class="muted" id="caption-zone">—</span>
       </div>
       <p class="caption-text" id="caption-text">Captions load with the video.</p>
+      <ul class="caption-objects" id="caption-objects" aria-label="Objects in this caption"></ul>
     </div>
 
     <p class="leg-summary" id="leg-summary"></p>

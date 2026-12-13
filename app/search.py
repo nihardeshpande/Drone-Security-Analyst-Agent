@@ -15,7 +15,7 @@ _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 FRAME_COLUMNS = """
 SELECT f.id, f.leg, f.ts, f.video_offset, f.image_path, f.thumb_path,
-       v.caption, t.zone
+       v.caption, v.raw_caption, v.objects_json, t.zone
 FROM frames f
 LEFT JOIN telemetry t ON t.leg = f.leg AND t.ts = f.ts
 LEFT JOIN vlm_cache v ON v.frame_id = f.id
@@ -110,6 +110,15 @@ def search_free_text(conn, q):
         )
     ]
     return _rows_for_ids(conn, ids)
+
+
+def frame_at(conn, leg, seconds):
+    """The latest frame on ``leg`` at or before ``seconds``; None when absent."""
+    return conn.execute(
+        f"{FRAME_COLUMNS} WHERE f.leg = ? AND f.video_offset <= ? "
+        "ORDER BY f.video_offset DESC LIMIT 1",
+        (leg, seconds),
+    ).fetchone()
 
 
 def search_frames(conn, leg=None, ts_from=None, ts_to=None, chip=None, q=None):

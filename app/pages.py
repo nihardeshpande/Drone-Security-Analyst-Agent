@@ -5,6 +5,8 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
+from app.config import CAPTION
+
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 PAGES = (
@@ -145,6 +147,7 @@ def render_page(key):
         .replace("{{DESCRIPTION}}", page["description"])
         .replace("{{NAV}}", _nav(key))
         .replace("{{BODY}}", fragment)
+        .replace("{{CAPTION_MIN_MS}}", str(CAPTION["min_display_ms"]))
         .replace("{{SCRIPTS}}", _scripts(page))
     )
 
