@@ -61,6 +61,7 @@ def test_experiments_empty(api):
         "generated_at": None,
         "fps": None,
         "merge": None,
+        "qa": None,
     }
 
 
@@ -73,6 +74,7 @@ def test_experiments_populated(api):
         "generated_at": "2026-06-13T09:05:00.000Z",
         "fps": FPS_PAYLOAD,
         "merge": MERGE_PAYLOAD,
+        "qa": None,
     }
 
 

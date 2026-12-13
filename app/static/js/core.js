@@ -20,6 +20,7 @@
     reports: "/api/reports",
     reportsMarkdown: "/api/reports/markdown",
     qa: "/api/qa",
+    assistant: "/api/assistant",
   });
 
   const SEVERITIES = ["critical", "high", "medium", "low"];
@@ -27,6 +28,10 @@
   const SUGGESTIONS = [
     "What objects were in the video?",
     "Show all truck events",
+    "What should we do for an after-hours person?",
+    "How many critical alerts were at the main gate?",
+    "What is the loitering procedure?",
+    "Generate a report for the main gate",
   ];
 
   const SEARCH_CHIPS = [

@@ -28,6 +28,7 @@ EXPECTED_COUNTS = {
     "alerts": 12,
     "events": 29,
     "qa_cache": 2,
+    "kb_chunks": 86,
 }
 VIDEO_SIZES = {
     "legA_perimeter_street.mp4": 5289259,

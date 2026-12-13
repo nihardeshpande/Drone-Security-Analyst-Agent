@@ -46,6 +46,97 @@ QA = {
     "timeout_sec": 60,
 }
 
+# RAG assistant (feature 21). Gemini composes answers only at runtime and only
+# when GEMINI_API_KEY is set; every threshold here bounds free-tier usage.
+ASSISTANT = {
+    "model": VLM["models"]["gemini"],
+    "temperature": 0.2,
+    "timeout_sec": 12,
+    "max_output_tokens": 700,
+    "top_k": 6,
+    "history_turns": 3,
+    "per_ip_per_minute": 10,
+    "daily_cap": 300,
+    "cache_size": 256,
+    "snippet_chars": 240,
+    "suggested_questions": [
+        "What objects were in the video?",
+        "Show all truck events",
+        "What should we do for an after-hours person?",
+        "How many critical alerts were at the main gate?",
+        "What is the loitering procedure?",
+        "Generate a report for the main gate",
+    ],
+    "examples": [
+        "How many critical alerts were at the main gate?",
+        "What is the after-hours vehicle procedure?",
+        "Generate a report for the basement exit",
+    ],
+}
+
+# The knowledge-base documents built into kb_chunks by scripts.build_kb.
+KB_DOCS = (
+    "severity-matrix",
+    "after-hours-person",
+    "after-hours-vehicle",
+    "brief-unexplained-person",
+    "multi-vehicle-burst",
+    "battery-low",
+    "altitude-out-of-band",
+    "loitering",
+    "perimeter-breach",
+    "zone-sops",
+    "main-gate-sop",
+    "basement-exit-sop",
+    "perimeter-street-sop",
+    "drone-operations-safety",
+    "evidence-handling",
+    "privacy-and-retention",
+    "escalation-and-contact",
+    "glossary",
+    "faq",
+)
+
+# Deterministic stand-in for "general security knowledge" when the model key is
+# absent. Keys are matched in order against the question; default always applies.
+GENERAL_GUIDANCE = {
+    "person": (
+        "For an unexplained person, keep distance, challenge remotely through "
+        "the site guard, confirm whether the person is authorised, and preserve "
+        "the footage before anyone approaches."
+    ),
+    "vehicle": (
+        "For an unverified vehicle, record the plate if visible, confirm the "
+        "visit against the entry log, and ask the gate guard to hold the vehicle "
+        "until authorisation is confirmed."
+    ),
+    "battery": (
+        "When drone battery falls below the reserve threshold, stop the patrol, "
+        "return to the dock on the shortest safe route, and recharge before "
+        "resuming. Do not trade reserve for extra coverage."
+    ),
+    "altitude": (
+        "Altitude excursions should be corrected immediately: descend or climb "
+        "back into the approved band, confirm obstacle clearance, and log the "
+        "deviation for the shift report."
+    ),
+    "privacy": (
+        "Collect only what the security purpose requires, restrict access to "
+        "footage, avoid recording private areas, and delete evidence at the end "
+        "of its retention window unless it belongs to an open incident."
+    ),
+    "evidence": (
+        "Preserve evidence by keeping the original file unchanged, recording the "
+        "time, zone and source, and exporting a copy with a hash or audit note "
+        "for any incident that may be escalated."
+    ),
+    "default": (
+        "Verify the alert against the footage and zone schedule first, preserve "
+        "the evidence, follow the matching zone SOP, and escalate to the shift "
+        "supervisor if the activity is unexplained."
+    ),
+}
+
 # TextDetector keyword lists for scripted text scenarios.
 PERSON_WORDS = (
     "person", "people", "human", "worker", "guard", "intruder",
