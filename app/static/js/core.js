@@ -6,6 +6,7 @@
 (function () {
   const API = Object.freeze({
     summary: "/api/summary",
+    summaryZones: "/api/summary/zones",
     kpis: "/api/kpis",
     legs: "/api/legs",
     alerts: "/api/alerts",

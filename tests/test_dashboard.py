@@ -14,7 +14,7 @@ LAYOUT = ROOT / "app" / "templates" / "layout.html"
 client = TestClient(app)
 
 PANEL_IDS = {
-    "/": ("summary-text", "kpi-grid", "latest-alert-list"),
+    "/": ("summary-text", "kpi-grid", "zone-grid", "zone-mode", "simulated-zone-grid"),
     "/video": ("player", "timeline", "caption-objects", "altitude-chart", "battery-chart"),
     "/alerts": ("alert-list", "alert-filters"),
     "/events": ("event-list",),
@@ -42,8 +42,8 @@ NAV_LABELS = [
 ]
 
 API_PATHS = (
-    "/api/summary", "/api/kpis", "/api/legs", "/api/alerts",
-    "/api/events", "/api/frames/search", "/api/entities",
+    "/api/summary", "/api/summary/zones", "/api/kpis", "/api/legs",
+    "/api/alerts", "/api/events", "/api/frames/search", "/api/entities",
     "/api/telemetry", "/api/scenarios", "/api/experiments", "/api/qa",
 )
 
@@ -257,6 +257,10 @@ def test_deep_link_contract():
     for key in ("severity", "zone", "source"):
         assert f'params.get("{key}")' in alerts
 
+    overview = read_js("overview.js")
+    assert 'params.get("source")' in overview
+    assert "updateParams" in overview
+
     video = read_js("video.js")
     assert 'params.get("leg")' in video
     assert 'params.get("t")' in video
@@ -270,6 +274,42 @@ def test_deep_link_contract():
         if path.name == "video.js":
             continue
         assert "seekTo" not in path.read_text(encoding="utf-8"), f"{path.name} seeks the player"
+
+
+def test_zone_summary_contract():
+    overview = read_js("overview.js")
+    page = rendered("/")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+
+    for token in (
+        "DSA.videoLink",
+        "DSA.entityTitle",
+        "DSA.severityLabel",
+        "DSA.showError",
+        "DSA.showEmpty",
+        "No alerts",
+        "aria-busy",
+        "Simulated",
+        "simulated-zone-grid",
+        "zone-card",
+    ):
+        assert token in overview, f"overview.js missing {token}"
+
+    assert 'id="zone-grid"' in page
+    assert 'id="simulated-zone-grid"' in page
+    assert 'id="zone-mode-real"' in page
+    assert 'id="zone-mode-simulated"' in page
+    assert 'id="latest-alert-list"' not in page
+    assert 'id="latest-alerts"' not in page
+
+    for selector in (
+        ".zone-grid",
+        ".zone-card",
+        ".zone-alert",
+        ".zone-summary",
+        ".badge.sev-clear",
+    ):
+        assert selector in css, f"styles.css missing {selector}"
 
 
 def test_states_preserved():

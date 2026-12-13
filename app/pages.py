@@ -15,7 +15,7 @@ PAGES = (
         "path": "/",
         "label": "Overview",
         "title": "Overview · Drone Security Analyst",
-        "description": "Patrol summary, key metrics and the five latest alerts with links to the footage.",
+        "description": "Patrol-area summary with per-zone alert cards and links to the footage.",
         "fragment": "overview.html",
         "scripts": ("js/overview.js",),
     },

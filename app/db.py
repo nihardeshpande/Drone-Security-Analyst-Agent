@@ -115,6 +115,11 @@ CREATE TABLE IF NOT EXISTS qa_cache (
     tool_trace TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS zone_summaries (
+    zone TEXT PRIMARY KEY,
+    text TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS experiment_results (
     experiment TEXT PRIMARY KEY CHECK (experiment IN ('fps','merge')),
     result_json TEXT NOT NULL,

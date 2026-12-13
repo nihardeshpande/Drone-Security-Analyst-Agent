@@ -377,6 +377,7 @@ main {
 .badge.sev-high { background: rgba(251, 146, 60, 0.14); color: var(--high); }
 .badge.sev-medium { background: rgba(250, 204, 21, 0.12); color: var(--medium); }
 .badge.sev-low { background: rgba(52, 211, 153, 0.13); color: var(--low); }
+.badge.sev-clear { background: rgba(52, 211, 153, 0.13); color: var(--low); }
 .badge.badge-person { background: rgba(56, 189, 248, 0.13); color: var(--accent); }
 .badge.badge-vehicle { background: rgba(230, 237, 247, 0.1); color: var(--text); }
 
@@ -593,6 +594,62 @@ main {
 .alert-meta { color: var(--muted); font-size: 11px; }
 .alert-message { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .alert-action { color: var(--muted); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+
+/* ---------- Patrol-area cards (feature 19) ---------- */
+
+.zone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+.zone-grid[hidden] { display: none; }
+
+.zone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.zone-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zone-name { font-size: 14px; font-weight: 600; }
+.zone-window { color: var(--muted); font-size: 11px; }
+.zone-head .badge { margin-left: auto; }
+.zone-summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.zone-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.zone-count { white-space: nowrap; }
+.zone-alert { padding: 7px 8px; }
+.zone-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+.zone-card.is-simulated { border-style: dashed; }
+
 
 /* ---------- Frame search ---------- */
 
