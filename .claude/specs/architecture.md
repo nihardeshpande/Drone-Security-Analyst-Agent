@@ -13,7 +13,7 @@ OFFLINE (laptop; heavy work done once, results committed to data/)
     → commit data/ (droneops.db, thumbnails/, videos/)
 
 ONLINE (Render free tier; no VLM calls, no ffmpeg)
-  FastAPI app/ reads SQLite only → JSON endpoints → single-page dashboard
+  FastAPI app/ reads SQLite only → JSON endpoints → multi-page dashboard
 ```
 
 ## SQLite tables (data/droneops.db)
@@ -23,11 +23,13 @@ ONLINE (Render free tier; no VLM calls, no ffmpeg)
 - `entities(id, type, color, features, first_seen, last_seen, visits, best_frame_id, thumb_path)`
 - `entity_sightings(entity_id, frame_id, ts, zone)` — ties entities to frames
 - `events(id, ts, zone, entity_id, frame_id, text)` — assignment-format log ("Blue Ford F150 spotted at garage, 12:00.")
-- `alerts(id, rule, severity, zone, ts, entity_id, frame_id, evidence_thumb, message, action, dedup_key)`
+- `alerts(id, rule, severity, zone, entity_id, first_ts, last_ts, frame_count, evidence_frame_id, message, action, dedup_key)` — episode-level: one row per entity + rule occurrence
 - `telemetry(id, leg, ts, x, y, lat, lon, altitude, battery, zone)`
 - `summaries(key, text)` — overall + per-leg one-sentence summaries
+- `zone_summaries(zone, text)` — per-zone summaries
+- `kb_chunks(id, source, text)` — security knowledge base
 - `qa_cache(question, answer, tool_trace)`
-- FTS5 virtual table over frame captions + event text
+- FTS5 virtual table over frame captions + event text + kb_chunks text
 
 ## REST endpoints (JSON only)
 
@@ -37,8 +39,13 @@ ONLINE (Render free tier; no VLM calls, no ffmpeg)
 - `GET /api/frames/search?leg=&from=&to=&objects=&q=` (q = FTS5 free text)
 - `GET /api/entities` · `GET /api/entities/{id}`
 - `GET /api/telemetry?leg=`
-- `POST /api/qa` `{question}`
+- `GET /api/summary/zones` · `GET /api/reports`
+- `POST /api/assistant` `{question}`
 - `GET /media/videos/{file}` (HTTP Range support) · `GET /media/thumbs/{path}`
+
+## Pages
+
+`/` · `/video` · `/alerts` · `/events` · `/search` · `/entities` · `/telemetry` · `/assistant` · `/reports`
 
 ## Query paths
 

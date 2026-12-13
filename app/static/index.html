@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
@@ -39,6 +40,13 @@
   </header>
 
   <main id="main">
+    <nav class="view-tabs" id="view-tabs" role="tablist" aria-label="Dashboard view">
+      <button type="button" class="view-tab" id="tab-console" role="tab" aria-selected="true" aria-controls="view-console" tabindex="0">Mission control</button>
+      <button type="button" class="view-tab" id="tab-experiments" role="tab" aria-selected="false" aria-controls="view-experiments" tabindex="-1">Experiments</button>
+      <button type="button" class="view-tab" id="tab-how" role="tab" aria-selected="false" aria-controls="view-how" tabindex="-1">How it works</button>
+    </nav>
+
+    <section class="view" id="view-console" role="tabpanel" aria-labelledby="tab-console" tabindex="0">
     <section class="panel hero" id="summary-panel" aria-labelledby="summary-title">
       <div class="hero-copy">
         <h2 class="eyebrow" id="summary-title">AI summary</h2>
@@ -85,6 +93,16 @@
           <p class="timeline-note" id="timeline-note" role="status" hidden></p>
         </div>
 
+        <div class="replay-controls" id="replay-controls" role="group" aria-label="Patrol replay">
+          <button type="button" class="btn btn-ghost" id="replay-start">Replay patrol</button>
+          <div class="chip-row" id="replay-speed" role="group" aria-label="Replay speed">
+            <button type="button" class="chip" data-speed="1" aria-pressed="true">1×</button>
+            <button type="button" class="chip" data-speed="5" aria-pressed="false">5×</button>
+            <button type="button" class="chip" data-speed="10" aria-pressed="false">10×</button>
+          </div>
+          <span class="replay-status" id="replay-status" role="status"></span>
+        </div>
+
         <div class="caption-panel" id="caption-panel" aria-label="Synced caption">
           <div class="caption-meta">
             <span class="mono" id="caption-clock">--:--:--</span>
@@ -104,12 +122,93 @@
           </div>
           <span class="count-pill" id="alert-count">—</span>
         </div>
+        <div class="chip-row mode-switch" id="alert-mode" role="group" aria-label="Alert source">
+          <button type="button" class="chip" id="mode-real" data-mode="real" aria-pressed="true">Real footage</button>
+          <button type="button" class="chip" id="mode-simulated" data-mode="simulated" aria-pressed="false">Simulated scenario</button>
+        </div>
+        <p class="mode-note" id="alert-mode-note" hidden>Scripted rule-engine cases. No footage to seek.</p>
         <div class="chip-row" id="alert-filters" role="group" aria-label="Filter alerts by severity"></div>
         <div class="alert-list" id="alert-list" aria-busy="true">
           <div class="skeleton skeleton-row"></div>
           <div class="skeleton skeleton-row"></div>
           <div class="skeleton skeleton-row"></div>
         </div>
+      </section>
+
+      <section class="panel map-panel" id="map-panel" aria-labelledby="map-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Site</p>
+            <h2 id="map-title">Patrol map</h2>
+          </div>
+          <span class="count-pill">3 zones</span>
+        </div>
+        <div class="map-stage">
+          <svg id="site-map" viewBox="0 0 100 100" role="img" aria-labelledby="map-svg-title map-svg-desc" preserveAspectRatio="xMidYMid meet">
+            <title id="map-svg-title">Site plan with alert zones and the current patrol position</title>
+            <desc id="map-svg-desc">Zones light by alert severity. The drone marker follows leg A telemetry; CCTV legs use a fixed camera.</desc>
+            <rect class="site-boundary" x="2" y="2" width="96" height="96" rx="2"></rect>
+            <g class="site-blocks" aria-hidden="true">
+              <rect x="6" y="8" width="22" height="16" rx="1.5"></rect>
+              <rect x="62" y="48" width="28" height="20" rx="1.5"></rect>
+              <rect x="30" y="62" width="18" height="14" rx="1.5"></rect>
+            </g>
+            <g class="zone" data-zone="perimeter_street" id="zone-perimeter-street">
+              <title>perimeter street · no alerts</title>
+              <polygon points="4,84 16,84 82,20 96,20 96,10 72,10 8,78 4,78"></polygon>
+              <text class="map-label" x="50" y="40">perimeter street</text>
+            </g>
+            <g class="zone" data-zone="basement_exit" id="zone-basement-exit">
+              <title>basement exit · no alerts</title>
+              <rect x="30" y="62" width="18" height="14" rx="1.5"></rect>
+              <text class="map-label" x="39" y="69.5" text-anchor="middle">basement exit</text>
+            </g>
+            <g class="zone" data-zone="main_gate" id="zone-main-gate">
+              <title>main gate · no alerts</title>
+              <rect x="62" y="8" width="22" height="12" rx="1.5"></rect>
+              <text class="map-label" x="73" y="15.5" text-anchor="middle">main gate</text>
+            </g>
+            <polyline id="telemetry-path" points="" fill="none"></polyline>
+            <g id="drone-marker" transform="translate(8 82)" aria-hidden="true">
+              <circle r="2.1"></circle>
+              <path d="M-3 -3 L3 3 M3 -3 L-3 3"></path>
+            </g>
+            <g id="camera-marker" transform="translate(50 50)" aria-hidden="true" hidden>
+              <rect x="-3" y="-2.4" width="6" height="4.8" rx="1"></rect>
+              <path d="M3 0 L5 -1.4 V1.4 Z"></path>
+            </g>
+          </svg>
+        </div>
+        <p class="map-readout" id="map-readout">Loading the site plan…</p>
+        <p class="map-status" id="map-status" role="status"></p>
+        <ul class="map-legend" id="map-legend" aria-label="Severity legend">
+          <li><span class="sev-dot sev-critical"></span>Critical</li>
+          <li><span class="sev-dot sev-high"></span>High</li>
+          <li><span class="sev-dot sev-medium"></span>Medium</li>
+          <li><span class="sev-dot sev-low"></span>Low</li>
+        </ul>
+      </section>
+
+      <section class="panel telemetry-panel" id="telemetry-panel" aria-labelledby="telemetry-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Flight</p>
+            <h2 id="telemetry-title">Telemetry</h2>
+          </div>
+          <span class="count-pill mono" id="telemetry-readout">—</span>
+        </div>
+        <div class="chart-stack">
+          <div class="chart-box">
+            <p class="chart-label">Altitude · m</p>
+            <canvas id="altitude-chart" role="img" aria-label="Altitude over playback time"></canvas>
+          </div>
+          <div class="chart-box">
+            <p class="chart-label">Battery · %</p>
+            <canvas id="battery-chart" role="img" aria-label="Battery over playback time"></canvas>
+          </div>
+        </div>
+        <p class="telemetry-note" id="telemetry-note" hidden></p>
+        <p class="telemetry-status" id="telemetry-status" role="status"></p>
       </section>
 
       <section class="panel search-panel" id="frame-search" aria-labelledby="search-title">
@@ -208,6 +307,122 @@
         <p class="chat-status" id="chat-status" role="status"></p>
       </section>
     </div>
+    </section>
+
+    <section class="view" id="view-experiments" role="tabpanel" aria-labelledby="tab-experiments" tabindex="0" hidden>
+      <section class="panel static-panel" aria-labelledby="experiments-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Evaluation</p>
+            <h2 id="experiments-title">Experiments</h2>
+          </div>
+          <span class="count-pill">Pending</span>
+        </div>
+        <p class="static-lede">Evidence behind the sampling and entity-memory choices. Results are recorded by the experiment spike and appear here when it runs.</p>
+        <div class="experiment-grid">
+          <article class="experiment-card">
+            <h3>Sampling rate vs. the sub-second person</h3>
+            <p>Re-runs legs B and C at 1, 2 and 4 fps and compares whether the person seen for under a second is caught against frames processed and VLM calls.</p>
+            <dl class="experiment-columns">
+              <div><dt>Compare</dt><dd>fps · frames · VLM calls · person caught (B, C)</dd></div>
+              <div><dt>Status</dt><dd><span class="badge">Not run yet</span></dd></div>
+            </dl>
+          </article>
+          <article class="experiment-card">
+            <h3>Stateless vs. stateful entity merging</h3>
+            <p>Compares visit counts from stateless detection linking with the zone + time-window merge used by entity memory, focusing on leg B's sustained person.</p>
+            <dl class="experiment-columns">
+              <div><dt>Compare</dt><dd>stateless visits · stateful visits · difference</dd></div>
+              <div><dt>Status</dt><dd><span class="badge">Not run yet</span></dd></div>
+            </dl>
+          </article>
+        </div>
+      </section>
+    </section>
+
+    <section class="view" id="view-how" role="tabpanel" aria-labelledby="tab-how" tabindex="0" hidden>
+      <section class="panel static-panel" aria-labelledby="how-title">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Method</p>
+            <h2 id="how-title">How it works</h2>
+          </div>
+          <span class="count-pill">Pipeline</span>
+        </div>
+        <div class="how-grid">
+          <figure class="pipeline-figure">
+            <svg id="pipeline-diagram" viewBox="0 0 360 300" role="img" aria-labelledby="pipeline-title pipeline-desc">
+              <title id="pipeline-title">Offline analysis pipeline feeding the online dashboard</title>
+              <desc id="pipeline-desc">Clips are processed offline into a committed SQLite database; FastAPI serves JSON and media, and the dashboard renders them in the browser.</desc>
+              <defs>
+                <marker id="pipe-arrow-head" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+                  <path d="M0 0 L6 3 L0 6 Z"></path>
+                </marker>
+              </defs>
+              <rect class="pipe-zone" x="4" y="4" width="352" height="196" rx="6"></rect>
+              <text class="pipe-zone-label" x="12" y="20">OFFLINE · LAPTOP · RUN ONCE</text>
+
+              <rect class="pipe-box" x="16" y="32" width="96" height="30" rx="4"></rect>
+              <text class="pipe-text" x="64" y="51" text-anchor="middle">clips</text>
+              <rect class="pipe-box" x="132" y="32" width="96" height="30" rx="4"></rect>
+              <text class="pipe-text" x="180" y="51" text-anchor="middle">frame ingest</text>
+              <rect class="pipe-box" x="248" y="32" width="96" height="30" rx="4"></rect>
+              <text class="pipe-text" x="296" y="51" text-anchor="middle">VLM captioning</text>
+
+              <rect class="pipe-box" x="248" y="94" width="96" height="30" rx="4"></rect>
+              <text class="pipe-text" x="296" y="113" text-anchor="middle">telemetry</text>
+              <rect class="pipe-box" x="132" y="94" width="96" height="30" rx="4"></rect>
+              <text class="pipe-text" x="180" y="113" text-anchor="middle">entity memory</text>
+              <rect class="pipe-box" x="16" y="94" width="96" height="30" rx="4"></rect>
+              <text class="pipe-text" x="64" y="113" text-anchor="middle">rule engine</text>
+
+              <rect class="pipe-box" x="132" y="156" width="96" height="30" rx="4"></rect>
+              <text class="pipe-text" x="180" y="175" text-anchor="middle">SQLite DB</text>
+
+              <polyline class="pipe-arrow" points="112,47 132,47" marker-end="url(#pipe-arrow-head)"></polyline>
+              <polyline class="pipe-arrow" points="228,47 248,47" marker-end="url(#pipe-arrow-head)"></polyline>
+              <polyline class="pipe-arrow" points="296,62 296,94" marker-end="url(#pipe-arrow-head)"></polyline>
+              <polyline class="pipe-arrow" points="248,109 228,109" marker-end="url(#pipe-arrow-head)"></polyline>
+              <polyline class="pipe-arrow" points="132,109 112,109" marker-end="url(#pipe-arrow-head)"></polyline>
+              <polyline class="pipe-arrow" points="64,124 64,141 132,141 132,156" marker-end="url(#pipe-arrow-head)"></polyline>
+
+              <rect class="pipe-zone" x="4" y="212" width="352" height="84" rx="6"></rect>
+              <text class="pipe-zone-label" x="12" y="228">ONLINE · RENDER FREE TIER</text>
+              <rect class="pipe-box" x="40" y="242" width="120" height="30" rx="4"></rect>
+              <text class="pipe-text" x="100" y="261" text-anchor="middle">FastAPI JSON</text>
+              <rect class="pipe-box" x="200" y="242" width="120" height="30" rx="4"></rect>
+              <text class="pipe-text" x="260" y="261" text-anchor="middle">dashboard</text>
+              <polyline class="pipe-arrow" points="180,186 180,242" marker-end="url(#pipe-arrow-head)"></polyline>
+              <polyline class="pipe-arrow" points="160,257 200,257" marker-end="url(#pipe-arrow-head)"></polyline>
+            </svg>
+          </figure>
+          <div class="how-copy">
+            <h3>Offline · laptop</h3>
+            <ol class="pipeline-list">
+              <li><strong>Frame ingest</strong> — 2 fps sampling with imageio-ffmpeg; frames and thumbnails written under <span class="mono">data/</span>.</li>
+              <li><strong>VLM captioning</strong> — Gemini/Qwen vision pass, cached by frame content hash; cached frames are never re-sent.</li>
+              <li><strong>Telemetry</strong> — simulated drone path and fixed CCTV positions joined to frames by timestamp; it supplies the zone name.</li>
+              <li><strong>Entity memory</strong> — detections merged by zone, type/colour and time gaps; visits and best-frame thumbnails kept.</li>
+              <li><strong>Rule engine</strong> — seven deterministic rules with severity, cooldown and dedup keys.</li>
+            </ol>
+            <h3>Online · Render free tier</h3>
+            <p>FastAPI reads the committed SQLite file and serves plain JSON plus Range-served video. The dashboard is three static files. No key, no build step and no LLM or ffmpeg at request time.</p>
+            <h3>Rules</h3>
+            <ul class="rule-list">
+              <li><span class="sev-dot sev-critical"></span>after-hours person — person in a closed zone</li>
+              <li><span class="sev-dot sev-medium"></span>brief person — unexplained person under 3 s</li>
+              <li><span class="sev-dot sev-high"></span>after-hours vehicle — vehicle in a closed zone</li>
+              <li><span class="sev-dot sev-high"></span>multi-vehicle burst — 3 vehicles within 10 s</li>
+              <li><span class="sev-dot sev-high"></span>low battery — below 20%</li>
+              <li><span class="sev-dot sev-high"></span>altitude out of band — outside 30–120 m</li>
+              <li><span class="sev-dot sev-medium"></span>loitering — person dwelling 10 s or more</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </section>
   </main>
+
+  <div class="toast-region" id="toast-region" role="status" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>

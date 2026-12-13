@@ -60,11 +60,11 @@ Flagged assumptions:
 
 9. **dashboard-core** [core]
    Must-haves 1–7: header with KPIs and AI summary, video player + severity-marked timeline + synced captions, alert feed with evidence and actions, event log, frame search, entity cards, chat box with suggested-question chips. Loading/empty/error states, keyboard-friendly.
-   Consists of: single-page app served by FastAPI (no build step — Alpine.js/vanilla JS, Tailwind CDN, Chart.js CDN, inline SVG; design tokens from CLAUDE.md). (1) Header: project name, one-sentence AI summary, KPI cards — alerts by severity, objects, entities, patrol legs. (2) Video player: timeline strip with alert markers colored by severity, click to seek, caption panel synced to currentTime. (3) Alert feed: severity badge, rule, zone, time, evidence thumbnail, recommended action; click jumps the video. (4) Event log in the assignment format. (5) Frame search: time-range slider, object chips, FTS5 box, thumbnail grid. (6) Entity cards: thumbnail, type/color, first seen, last seen, visits. (7) Chat box with suggested-question chips.
+   Consists of: multi-page app served by FastAPI, pages split per feature 16 (no build step — Alpine.js/vanilla JS, JS libs vendored, inline SVG; design tokens from CLAUDE.md). (1) Header: project name, one-sentence AI summary, KPI cards — alerts by severity, objects, entities, patrol legs. (2) Video player: timeline strip with alert markers colored by severity, click to seek, caption panel synced to currentTime. (3) Alert feed: severity badge, rule, zone, time, evidence thumbnail, recommended action; click jumps the video. (4) Event log in the assignment format. (5) Frame search: time-range slider, object chips, FTS5 box, thumbnail grid. (6) Entity cards: thumbnail, type/color, first seen, last seen, visits. (7) Chat box with suggested-question chips.
    Deps: 8.
    Acceptance: all 7 must-haves work against the local API in the browser; clicking an alert or marker seeks the video to the right moment; captions track playback; loading, empty and error states exist for every async panel; all controls keyboard-reachable.
 
-10. **qa-agent-summary** [core]
+10. **qa-agent-summary** [core] — superseded by 21 (security-rag-assistant); its suggested-question cache carries over.
     Q&A agent with local tools (search_frames, get_entity, get_alerts, get_summary) over SQLite; cached answers for suggested questions; deterministic intent router for free-form. Optional live Gemini phrasing only when an env key is set, rate-limited, with fallback to the local answer.
     Consists of: tool functions reading SQLite; `qa_cache` rows for the suggested questions ("What objects were in the video?", "Show all truck events"); deterministic intent router (keywords → tool + params) for free-form questions; optional live Gemini call that only rephrases the local answer when GEMINI_API_KEY is set, rate-limited, with automatic fallback; chat panel wired to `POST /api/qa`.
     Deps: 4, 5, 6, 8.
@@ -79,10 +79,10 @@ Flagged assumptions:
 ## Wow (only after core is deployed)
 
 12. **dashboard-wow** [wow]
-    Patrol map (SVG site plan, zones light on alerts, drone marker on telemetry path), synced telemetry charts with playback cursor, 1x/5x/10x replay mode with alert toasts, detection boxes (if the spike shows they're accurate), simulated-scenario switch, Experiments tab, How-it-works tab.
-    Consists of: inline-SVG site plan with zones that light on alerts and a drone marker moving along the telemetry path; altitude + battery charts (Chart.js) with a playback cursor synced to the video; replay mode at 1x/5x/10x streaming cached events with alert toasts; detection boxes over the video (only if feature 13 proves they're accurate); real-footage vs simulated-scenario switch; Experiments tab (feature 13 results); How-it-works tab with pipeline diagram.
+    Synced telemetry charts with playback cursor, 1x/5x/10x replay mode with alert toasts, detection boxes (if the spike shows they're accurate), simulated-scenario switch, Experiments tab, How-it-works tab.
+    Consists of: altitude + battery charts (Chart.js) with a playback cursor synced to the video; replay mode at 1x/5x/10x streaming cached events with alert toasts; detection boxes over the video (only if feature 13 proves they're accurate); real-footage vs simulated-scenario switch; Experiments tab (feature 13 results); How-it-works tab with pipeline diagram.
     Deps: 11, 13 (boxes only).
-    Acceptance: each wow feature works on the deployed URL, not just locally; map marker matches telemetry ts; replay at 10x fires toasts in the right order; the simulated switch cleanly filters rows.
+    Acceptance: each wow feature works on the deployed URL, not just locally; replay at 10x fires toasts in the right order; the simulated switch cleanly filters rows.
 
 13. **experiments** [wow]
     Spike comparing 1/2/4 fps on catching the sub-second person (recall vs cost) and stateless vs stateful entity merging; results surfaced in the Experiments tab.
@@ -95,3 +95,33 @@ Flagged assumptions:
     Consists of: `scripts/export_static.py` dumping every JSON endpoint to files under `data/export/`; the Q&A intent router ported to JS reading dumped answers; dashboard falls back to dumped JSON when no backend is reachable.
     Deps: 8, 10.
     Acceptance: exported site opened from the file system or a free static host answers suggested questions with no backend running; every dashboard-core panel renders from dumped JSON.
+
+## Extensions
+
+15. **alert-episodes** [core]
+   Alerts become episode-level: one row per entity + rule occurrence, with first_ts/last_ts, frame_count and a single evidence frame instead of per-frame rows.
+   Deps: 6.
+
+16. **multipage-dashboard** [core]
+   Split the dashboard into FastAPI-served pages at the routes in architecture.md (/, /video, /alerts, /events, /search, /entities, /telemetry, /assistant, /reports) with shared nav, no build step.
+   Deps: 9.
+
+17. **caption-cleanup** [core]
+   Offline pass normalizing VLM captions: one clean sentence each, consistent object naming and punctuation, no model-ese; cached results rewritten in place.
+   Deps: 2.
+
+18. **telemetry-charts-fix** [core]
+   Fix telemetry-chart bugs: playback-cursor/seek sync against the video and axis/zoom scaling, verified on the deployed URL.
+   Deps: 12.
+
+19. **zone-summary** [core]
+   Per-zone summaries written to `zone_summaries` and served by `/api/summary/zones`; surfaced on the dashboard.
+   Deps: 6.
+
+20. **report-generation** [core]
+   Shift/incident reports combining alert episodes, events and zone summaries, served by `/api/reports` and a `/reports` page.
+   Deps: 15, 19.
+
+21. **security-rag-assistant** [core]
+   RAG assistant over a security knowledge base (`kb_chunks` + FTS5) that retrieves chunks and combines them with SQLite tool answers via `/api/assistant`; supersedes 10, keeping its suggested-question cache.
+   Deps: 4, 10.

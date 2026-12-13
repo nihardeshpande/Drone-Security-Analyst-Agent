@@ -147,6 +147,33 @@ TELEMETRY = {
     "C": {"camera_pos": (0.50, 0.50)},
 }
 
+# Simulated scenarios surfaced by the dashboard's simulated-scenario switch
+# (feature 12). Evaluated in-process by the pure rule engine; never stored in
+# the real-footage DB. first_sec/last_sec are seconds from clock.
+SIMULATED_SCENARIOS = {
+    "clock": "2026-06-13T00:00:00.000Z",
+    "entities": [
+        {"text": "Person walking near the gate at midnight", "zone": "main_gate",
+         "first_sec": 0.0, "last_sec": 1.0},
+        {"text": "Worker standing on the perimeter street", "zone": "perimeter_street",
+         "first_sec": 0.0, "last_sec": 12.0},
+        {"text": "Black car at the basement exit", "zone": "basement_exit",
+         "first_sec": 0.0, "last_sec": 0.0},
+        # Opening-time burst: main_gate is open at 08:00, so these vehicles
+        # exercise multi_vehicle_burst without also firing after-hours_vehicle.
+        {"text": "Black car at the gate", "zone": "main_gate",
+         "first_sec": 28800.0, "last_sec": 28800.0},
+        {"text": "Black car at the gate", "zone": "main_gate",
+         "first_sec": 28803.0, "last_sec": 28803.0},
+        {"text": "Black car at the gate", "zone": "main_gate",
+         "first_sec": 28808.5, "last_sec": 28808.5},
+    ],
+    "telemetry": [
+        {"zone": "perimeter_street", "battery": 18.0, "altitude": 60.0},
+        {"zone": "perimeter_street", "battery": 90.0, "altitude": 130.0},
+    ],
+}
+
 LEGS = {
     "A": {
         "source_clip": "leg1_perimeter_street_drone.mp4.mp4",
