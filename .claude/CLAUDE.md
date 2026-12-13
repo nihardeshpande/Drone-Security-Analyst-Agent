@@ -75,7 +75,7 @@ For multi-step tasks, state a brief plan:
 ### Stack
 - Python 3.11+, FastAPI, SQLite (WAL + FTS5), Pydantic v2. Runtime deps = requirements.txt only.
 - VLM: Gemini Flash (vision + text), called OFFLINE from the laptop only; results cached in SQLite. Never call Gemini if a cached result exists.
-- Dashboard: multi-page app served by FastAPI, NO build step — Alpine.js or vanilla JS, Tailwind, Chart.js, inline SVG.
+- Dashboard: multi-page app served by FastAPI, NO build step — vanilla JS, one local CSS file, Chart.js, inline SVG. No Tailwind CDN.
 - Chart.js and other JS libs are vendored under `app/static/vendor/`, never loaded from a CDN.
 - Deploy: Render free tier, Python runtime, no Docker. Start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (read `$PORT`).
 
@@ -98,7 +98,10 @@ For multi-step tasks, state a brief plan:
 - The deployed app runs from requirements.txt only; generated DB, thumbnails and videos are committed under `data/`.
 - Verify video seeking (HTTP Range requests) on the deployed URL before calling a deploy done.
 
-### Dashboard design tokens (dark "mission control")
-- bg `#0B1220` · panel `#121A2B` · border `#24304A` · text `#E6EDF7` · muted `#8CA0BF` · accent `#38BDF8`
-- Severity: critical `#F43F5E` · high `#FB923C` · medium `#FACC15` · low `#34D399`
-- Fonts: Inter (UI), JetBrains Mono (timestamps, ids, data). Radius 10px.
+### Dashboard design tokens (dark "mission control", dashboard-redesign)
+Documented in `app/static/styles.css`. These replace the older feature-9 palette.
+- Backgrounds: page `#0b0f17` · panel `#111827` · card `#161e2e` · border `#243044`.
+- Text: primary `#e6edf7` · secondary `#8b9bb4`. Single accent: indigo `#6366f1` (active nav, primary buttons, focus rings).
+- Severity (tinted background + solid text + a label, never colour alone): critical `#f43f5e` · high `#fb923c` · medium `#facc15` · low `#60a5fa` · normal `#34d399`.
+- Fonts: Inter (UI), JetBrains Mono (timestamps, ids, data). Cards 12px radius; 150ms hover transitions.
+- Shell: slim left rail (bottom tab bar on mobile), top bar with global search, `zone`/`leg` filter chips in the URL query, Real footage / Simulated scenario switch, status pill “Replaying patrol data”, footer “About this demo”. Keyboard: `/` search, `g` then `a` alerts, `?` shortcuts.

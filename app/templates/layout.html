@@ -12,39 +12,94 @@
   <link rel="stylesheet" href="/static/styles.css">
   {{SCRIPTS}}
 </head>
-<body>
+<body class="app" data-page="{{PAGE_KEY}}">
   <a class="skip-link" href="#main">Skip to content</a>
   <noscript>
     <p class="noscript">This dashboard needs JavaScript. The JSON API is still available at <a href="/api/summary">/api/summary</a>.</p>
   </noscript>
 
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="2.4"></circle>
-          <path d="M4 5h3l1.6 2.6M20 5h-3l-1.6 2.6M4 19h3l1.6-2.6M20 19h-3l-1.6-2.6"></path>
-          <path d="M4 5v3.5M20 5v3.5M4 19v-3.5M20 19v-3.5"></path>
-        </svg>
-      </span>
-      <div class="brand-copy">
-        <p class="eyebrow">Flytbase · security review</p>
-        <h1><a class="brand-link" href="/">Drone Security Analyst</a></h1>
-      </div>
-    </div>
-    <div class="topbar-meta">
-      <span class="session-chip"><span class="live-dot" aria-hidden="true"></span>Patrol review</span>
-      <a class="topbar-link" href="/docs">API docs</a>
-    </div>
-  </header>
+  <div class="shell">
+    <aside class="rail" aria-label="Dashboard navigation">
+      <a class="rail-brand" href="/">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="2.4"></circle>
+            <path d="M4 5h3l1.6 2.6M20 5h-3l-1.6 2.6M4 19h3l1.6-2.6M20 19h-3l-1.6-2.6"></path>
+            <path d="M4 5v3.5M20 5v3.5M4 19v-3.5M20 19v-3.5"></path>
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <h1><span class="brand-name">Drone Security Analyst</span></h1>
+        </span>
+      </a>
+      <nav class="rail-nav" aria-label="Primary">
+        {{NAV}}
+      </nav>
+      <a class="rail-docs" href="/docs">API docs</a>
+    </aside>
 
-  <nav class="primary-nav" aria-label="Primary">
-    {{NAV}}
-  </nav>
+    <div class="workspace">
+      <header class="topbar">
+        <form class="global-search" id="global-search-form" autocomplete="off">
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5 5"></path>
+            </svg>
+          </span>
+          <label class="sr-only" for="global-search">Search frames, alerts and events</label>
+          <input id="global-search" type="search" maxlength="100" placeholder="Search frames, alerts, events…" enterkeyhint="search">
+          <button class="btn btn-ghost" id="global-search-submit" type="submit">Search</button>
+          <button class="btn btn-ghost" id="global-ask" type="button" aria-label="Ask the assistant">Ask</button>
+        </form>
 
-  <main id="main">
-    {{BODY}}
-  </main>
+        <div class="topbar-filters" aria-label="Global filters">
+          <label class="filter-chip" for="zone-filter">
+            <span class="filter-chip-label">Zone</span>
+            <select id="zone-filter">{{ZONE_OPTIONS}}</select>
+          </label>
+          <label class="filter-chip" for="leg-filter">
+            <span class="filter-chip-label">Window</span>
+            <select id="leg-filter">{{LEG_OPTIONS}}</select>
+          </label>
+        </div>
+
+        <div class="topbar-state">
+          <div class="source-switch" id="source-switch" role="group" aria-label="Data source">
+            <span class="source-label">Source</span>
+            <button type="button" class="chip" id="source-real" data-source="real" aria-pressed="true">Real footage</button>
+            <button type="button" class="chip" id="source-simulated" data-source="simulated" aria-pressed="false">Simulated scenario</button>
+          </div>
+          <span class="status-pill" id="status-pill"><span class="status-dot" aria-hidden="true"></span>Replaying patrol data</span>
+        </div>
+      </header>
+
+      <p class="source-note" id="source-note" hidden>Simulated scenario: scripted rule-engine cases are shown on Overview and Alerts only. The other pages show the real patrol.</p>
+
+      <main id="main">
+        {{BODY}}
+      </main>
+
+      <footer class="site-footer" id="site-footer">
+        <p class="footer-demo"><strong>About this demo</strong> — data precomputed on a laptop; telemetry is simulated. No live feed.</p>
+        <nav class="footer-nav" aria-label="Secondary">
+          <a href="/docs">API docs</a>
+        </nav>
+      </footer>
+    </div>
+  </div>
+
+  <div class="shortcuts-panel" id="shortcuts-panel" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>
+    <div class="shortcuts-head">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <button type="button" class="btn btn-ghost" id="shortcuts-close">Close</button>
+    </div>
+    <dl class="shortcuts-list">
+      <div><dt><kbd>/</kbd></dt><dd>Focus global search</dd></div>
+      <div><dt><kbd>g</kbd> then <kbd>a</kbd></dt><dd>Go to Alerts</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd>Show or hide this panel</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Close this panel</dd></div>
+    </dl>
+  </div>
 
   <div class="toast-region" id="toast-region" role="status" aria-live="polite" aria-atomic="false"></div>
 </body>

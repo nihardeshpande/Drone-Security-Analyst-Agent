@@ -11,6 +11,7 @@
   const params = DSA.readParams();
   const urlState = {
     leg: params.get("leg") || "",
+    zone: params.get("zone") || "",
     from: params.get("from") || "",
     to: params.get("to") || "",
     objects: params.get("objects") || "",
@@ -92,6 +93,9 @@
 
     if (urlState.leg) {
       state.search.leg = DSA.resolveLeg(urlState.leg, state.legs) || urlState.leg;
+    } else if (urlState.zone) {
+      const byZone = state.legs.find((leg) => leg.zone === urlState.zone);
+      if (byZone) state.search.leg = byZone.leg;
     }
     if (urlState.objects) state.search.chip = urlState.objects;
     if (urlState.q) $("search-q").value = urlState.q;
@@ -148,6 +152,7 @@
     const domain = state.searchDomain;
     const values = {
       leg: state.search.leg,
+      zone: "",
       objects: state.search.chip,
       q: $("search-q").value.trim(),
     };
@@ -198,7 +203,7 @@
     $("search-count").textContent = `${rows.length} ${DSA.plural(rows.length, "frame")}`;
 
     if (!rows.length) {
-      DSA.showEmpty(results, "No frames match these filters.");
+      DSA.showEmptyAction(results, "No frames match these filters.", "/search", "Clear filters");
       return;
     }
 
@@ -214,7 +219,10 @@
           `<span class="frame-top"><span class="mono">${DSA.esc(DSA.clock(row.ts))}</span>` +
           `<span class="leg-tag">${DSA.esc(row.leg)}</span></span>` +
           `<span class="frame-zone">${DSA.esc(DSA.humanize(row.zone) || "unknown zone")}</span>` +
-          `<span class="frame-caption">${DSA.esc(row.caption || "No caption for this frame.")}</span></a>`
+          `<span class="frame-caption">${DSA.esc(row.caption || "No caption for this frame.")}</span>` +
+          `<span class="frame-caption-hover">${DSA.esc(
+            row.caption || "No caption for this frame."
+          )}</span></a>`
         );
       })
       .join("");
@@ -279,7 +287,7 @@
     }
     renderSearchLegs();
     renderSearchChips();
-    DSA.updateParams({ leg: "", objects: "", q: "", from: "", to: "" });
+    DSA.updateParams({ leg: "", zone: "", objects: "", q: "", from: "", to: "" });
     scheduleSearch(0);
   }
 

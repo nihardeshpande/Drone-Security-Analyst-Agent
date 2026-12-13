@@ -50,6 +50,7 @@ FRAME_KEYS = {
     "id", "leg", "ts", "video_offset", "image_path", "thumb_path",
     "thumb_url", "caption", "raw_caption", "objects", "zone",
 }
+DETECTION_KEYS = {"id", "frame_id", "kind", "label", "color", "bbox", "conf"}
 EVENT_KEYS = {
     "id", "ts", "zone", "leg", "video_offset", "entity_id", "frame_id",
     "kind", "text",
@@ -492,6 +493,28 @@ def test_frames_at(client):
     assert set(frame) == FRAME_KEYS
 
     assert client.get("/api/frames/at?leg=A&t=0").json()["video_offset"] == 0.0
+
+
+def test_frame_detections(client):
+    conn = next(app.dependency_overrides[get_conn]())
+    frame = client.get("/api/frames/search?leg=A").json()[0]
+    conn.execute(
+        "UPDATE detections SET bbox = ? WHERE frame_id = ?",
+        ("0.100,0.200,0.300,0.400", frame["id"]),
+    )
+    conn.commit()
+
+    data = client.get(f"/api/detections?frame_ids={frame['id']},999").json()
+    assert set(data) == {str(frame["id"]), "999"}
+    assert data["999"] == []
+    detection = data[str(frame["id"])][0]
+    assert set(detection) == DETECTION_KEYS
+    assert detection["frame_id"] == frame["id"]
+    assert detection["bbox"] == [0.1, 0.2, 0.3, 0.4]
+    assert detection["label"] == "sedan"
+
+    assert client.get("/api/detections").json() == {}
+    assert client.get("/api/detections?frame_ids=abc").json() == {}
     assert client.get("/api/frames/at?leg=A&t=99").json()["video_offset"] == 1.0
     assert client.get("/api/frames/at?leg=A&t=-1").status_code == 404
     assert client.get("/api/frames/at?leg=Z&t=0").status_code == 404

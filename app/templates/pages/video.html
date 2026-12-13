@@ -1,8 +1,7 @@
-<div class="layout">
+<div class="video-layout">
   <section class="panel video-panel" id="video-panel" aria-labelledby="video-title">
     <div class="panel-head">
       <div>
-        <p class="eyebrow">Playback</p>
         <h2 id="video-title">Patrol footage</h2>
       </div>
       <div class="leg-tabs" id="leg-tabs" role="group" aria-label="Patrol leg">
@@ -39,38 +38,57 @@
       </div>
       <span class="replay-status" id="replay-status" role="status"></span>
     </div>
-
-    <div class="caption-panel" id="caption-panel" data-min-display-ms="{{CAPTION_MIN_MS}}" aria-label="Synced caption">
-      <div class="caption-meta">
-        <span class="mono" id="caption-clock">--:--:--</span>
-        <span class="muted" id="caption-zone">—</span>
-      </div>
-      <p class="caption-text" id="caption-text">Captions load with the video.</p>
-      <ul class="caption-objects" id="caption-objects" aria-label="Objects in this caption"></ul>
-    </div>
-
     <p class="leg-summary" id="leg-summary"></p>
   </section>
 
-  <section class="panel telemetry-panel" id="telemetry-panel" aria-labelledby="telemetry-title">
+  <aside class="panel now-panel" id="now-panel" data-min-display-ms="{{CAPTION_MIN_MS}}" aria-labelledby="now-title">
     <div class="panel-head">
       <div>
-        <p class="eyebrow">Flight</p>
-        <h2 id="telemetry-title">Telemetry</h2>
+        <h2 id="now-title">Now seeing</h2>
       </div>
-      <span class="count-pill mono" id="telemetry-readout">—</span>
+      <span class="mono muted" id="now-clock">--:--:--</span>
     </div>
-    <div class="chart-stack">
-      <div class="chart-box">
-        <p class="chart-label">Altitude · m</p>
-        <canvas id="altitude-chart" role="img" aria-label="Altitude over playback time"></canvas>
-      </div>
-      <div class="chart-box">
-        <p class="chart-label">Battery · %</p>
-        <canvas id="battery-chart" role="img" aria-label="Battery over playback time"></canvas>
-      </div>
-    </div>
-    <p class="telemetry-note" id="telemetry-note" hidden></p>
-    <p class="telemetry-status" id="telemetry-status" role="status"></p>
-  </section>
+    <p class="caption-text" id="now-caption">Captions load with the video.</p>
+    <ul class="caption-objects" id="caption-objects" aria-label="Objects in this caption"></ul>
+    <dl class="now-meta">
+      <div><dt>Zone</dt><dd id="now-zone">—</dd></div>
+      <div><dt>Altitude</dt><dd class="mono" id="now-altitude">—</dd></div>
+    </dl>
+    <div class="leg-alerts" id="leg-alerts" aria-label="Alerts on this leg" aria-busy="true"></div>
+  </aside>
 </div>
+
+<section class="panel entity-strip-panel" id="entity-strip-section" aria-labelledby="entity-strip-title">
+  <div class="panel-head">
+    <div>
+      <h2 id="entity-strip-title">Entities on this leg</h2>
+    </div>
+    <span class="count-pill" id="entity-strip-count">—</span>
+  </div>
+  <div class="entity-strip" id="entity-strip" aria-busy="true">
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
+  </div>
+</section>
+
+<section class="panel telemetry-panel" id="telemetry-panel" aria-labelledby="telemetry-title">
+  <div class="panel-head">
+    <div>
+      <h2 id="telemetry-title">Flight telemetry</h2>
+    </div>
+    <span class="count-pill mono" id="telemetry-readout">—</span>
+  </div>
+  <div class="chart-stack">
+    <div class="chart-box">
+      <p class="chart-label">Altitude · m</p>
+      <canvas id="altitude-chart" role="img" aria-label="Altitude over playback time"></canvas>
+    </div>
+    <div class="chart-box">
+      <p class="chart-label">Battery · %</p>
+      <canvas id="battery-chart" role="img" aria-label="Battery over playback time"></canvas>
+    </div>
+  </div>
+  <p class="telemetry-note" id="telemetry-note" hidden></p>
+  <p class="telemetry-status" id="telemetry-status" role="status"></p>
+</section>

@@ -1,13 +1,15 @@
 "use strict";
 
-/* Patrol footage: player, timeline, captions, replay and telemetry.
-   Deep links: /video?leg=B&t=12.5 accepts A|B|C, legA.. and leg1.. aliases. */
+/* Patrol footage: player, severity timeline, Now-seeing panel, alerts on the
+   leg, entity strip and playback-synced telemetry. Deep links:
+   /video?leg=B&t=12.5 accepts A|B|C, legA.. and leg1.. aliases. */
 
 (function () {
   const DSA = window.DSA;
   const $ = (id) => document.getElementById(id);
   if (!$("player")) return;
 
+  const params = DSA.readParams();
   const state = {
     summary: null,
     legs: [],
@@ -20,10 +22,12 @@
     captionPreview: 0,
     telemetryByLeg: new Map(),
     telemetryErrors: new Map(),
+    entities: null,
     charts: { altitude: null, battery: null },
     replay: { active: false, speed: 1, fired: new Set(), preparing: false },
     pendingAutoplay: false,
     pendingSeek: null,
+    source: DSA.sourceMode(params),
   };
 
   function currentLeg() {
@@ -33,7 +37,11 @@
   function updateLegSummary() {
     const leg = currentLeg();
     const perLeg = (state.summary && state.summary.per_leg) || {};
-    $("leg-summary").textContent = leg && perLeg[leg.leg] ? perLeg[leg.leg] : "";
+    let text = leg && perLeg[leg.leg] ? perLeg[leg.leg] : "";
+    if (state.source === "simulated") {
+      text = "Simulated scenarios have no footage. Showing the real patrol instead.";
+    }
+    $("leg-summary").textContent = text;
   }
 
   function parseOffset(value, leg) {
@@ -41,7 +49,15 @@
     const seconds = Number(value);
     if (!Number.isFinite(seconds) || seconds < 0) return 0;
     const duration = Number(leg.duration_sec);
-    return Number.isFinite(duration) && duration > 0 ? Math.min(seconds, duration) : seconds;
+    return Number.isFinite(duration) && duration > 0
+      ? Math.min(seconds, duration)
+      : seconds;
+  }
+
+  function announceJump(offset) {
+    const leg = currentLeg();
+    if (!leg) return;
+    DSA.toast(`Jumped to ${DSA.clockAt(leg.clock_start, offset)}`);
   }
 
   /* ---------- Player and legs ---------- */
@@ -110,9 +126,10 @@
       if (offset != null) loadCaptionPreview(legId, Number(offset));
       loadTelemetryForLeg(legId);
       renderChartsForLeg(legId);
+      renderEntities(leg.zone);
       if (state.replay.active) updateReplayStatus();
     } else if (offset != null) {
-      seekPlayer(offset);
+      seekPlayer(offset, false);
     }
     updateLegSummary();
   }
@@ -124,7 +141,7 @@
 
     if (state.replay.active && state.leg !== legId) stopReplay("Replay stopped");
 
-    if (state.leg === legId) seekPlayer(offset);
+    if (state.leg === legId) seekPlayer(offset, false);
     else selectLeg(legId, Number(offset));
     DSA.updateParams({ leg: legId, t: Math.max(0, Number(offset) || 0).toFixed(1) });
 
@@ -135,19 +152,24 @@
         block: "nearest",
       });
     }
+    announceJump(Number(offset) || 0);
   }
 
-  function seekPlayer(offset) {
+  function seekPlayer(offset, announce) {
     const player = $("player");
     const target = Math.max(0, Number(offset) || 0);
     if (player.readyState >= 1) {
       const duration = Number(player.duration);
-      player.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(target, duration) : target;
+      player.currentTime =
+        Number.isFinite(duration) && duration > 0
+          ? Math.min(target, duration)
+          : target;
       onTimeUpdate(true);
     } else {
       state.pendingSeek = target;
     }
     DSA.updateParams({ t: target.toFixed(1) });
+    if (announce) announceJump(target);
   }
 
   function onLoadedMetadata() {
@@ -156,7 +178,10 @@
       const target = Number(state.pendingSeek) || 0;
       state.pendingSeek = null;
       const duration = Number(player.duration);
-      player.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(target, duration) : target;
+      player.currentTime =
+        Number.isFinite(duration) && duration > 0
+          ? Math.min(target, duration)
+          : target;
     }
     if (state.pendingAutoplay && state.replay.active) applyReplayPlayback();
     onTimeUpdate(true);
@@ -184,6 +209,16 @@
     $("timeline-playhead").style.left = "0%";
   }
 
+  function resolveInitialLeg() {
+    const legId = DSA.resolveLeg(params.get("leg"), state.legs);
+    const zone = params.get("zone");
+    if (zone && !params.get("leg")) {
+      const byZone = state.legs.find((leg) => leg.zone === zone);
+      if (byZone) return byZone;
+    }
+    return state.legs.find((leg) => leg.leg === legId) || state.legs[0];
+  }
+
   async function loadLegs() {
     try {
       const data = await DSA.apiGet(DSA.API.legs);
@@ -198,9 +233,7 @@
 
       $("replay-start").disabled = false;
       renderLegTabs();
-      const params = DSA.readParams();
-      const initialId = DSA.resolveLeg(params.get("leg"), state.legs);
-      const initial = state.legs.find((leg) => leg.leg === initialId) || state.legs[0];
+      const initial = resolveInitialLeg();
       selectLeg(initial.leg, parseOffset(params.get("t"), initial));
     } catch (error) {
       showPlayerStatus(error.message, loadLegs);
@@ -216,21 +249,30 @@
     }
   }
 
-  /* ---------- Timeline ---------- */
+  /* ---------- Timeline and leg alerts ---------- */
 
   async function loadTimelineForLeg(legId) {
     const cached = state.alertsByLeg.get(legId);
     if (cached) {
-      if (state.leg === legId) renderTimeline(cached);
+      if (state.leg === legId) {
+        renderTimeline(cached);
+        renderLegAlerts(cached);
+      }
       return;
     }
     try {
       const data = await DSA.apiGet(`${DSA.API.alerts}?leg=${encodeURIComponent(legId)}`);
       const rows = Array.isArray(data) ? data : [];
       state.alertsByLeg.set(legId, rows);
-      if (state.leg === legId) renderTimeline(rows);
+      if (state.leg === legId) {
+        renderTimeline(rows);
+        renderLegAlerts(rows);
+      }
     } catch (error) {
-      if (state.leg === legId) showTimelineError(error.message, () => loadTimelineForLeg(legId));
+      if (state.leg === legId) {
+        showTimelineError(error.message, () => loadTimelineForLeg(legId));
+        DSA.showError($("leg-alerts"), error.message, () => loadTimelineForLeg(legId));
+      }
     }
   }
 
@@ -240,7 +282,9 @@
     const leg = currentLeg();
     markers.innerHTML = "";
 
-    const rows = (alerts || []).filter((alert) => Number.isFinite(Number(alert.video_offset)));
+    const rows = (alerts || []).filter(
+      (alert) => Number.isFinite(Number(alert.video_offset))
+    );
     if (!rows.length) {
       note.hidden = false;
       note.textContent = "No alerts on this leg.";
@@ -262,25 +306,66 @@
       marker.type = "button";
       marker.className = `marker sev-${alert.severity}`;
       marker.style.left = `${ratio * 100}%`;
-      marker.title = `${DSA.severityLabel(alert.severity)} · ${DSA.offsetLabel(alert.video_offset)} · ${alert.message}`;
+      marker.title = `${DSA.severityLabel(alert.severity)} · ${DSA.offsetLabel(
+        alert.video_offset
+      )} · ${alert.message}`;
       marker.setAttribute(
         "aria-label",
-        `${DSA.severityLabel(alert.severity)} alert at ${DSA.offsetLabel(alert.video_offset)}: ${alert.message}`
+        `${DSA.severityLabel(alert.severity)} alert at ${DSA.offsetLabel(
+          alert.video_offset
+        )}: ${alert.message}`
       );
-      marker.addEventListener("click", () => seekTo(alert.leg ?? state.leg, alert.video_offset));
+      marker.addEventListener("click", () =>
+        seekTo(alert.leg ?? state.leg, alert.video_offset)
+      );
       markers.appendChild(marker);
     });
+  }
+
+  function renderLegAlerts(alerts) {
+    const box = $("leg-alerts");
+    const rows = (alerts || [])
+      .filter((alert) => Number.isFinite(Number(alert.video_offset)))
+      .slice()
+      .sort((left, right) => Number(left.video_offset) - Number(right.video_offset));
+    if (!rows.length) {
+      box.innerHTML = '<p class="state state-empty">No alerts on this leg.</p>';
+      box.setAttribute("aria-busy", "false");
+      return;
+    }
+    box.innerHTML = rows
+      .map((alert) => {
+        const severity = String(alert.severity || "low");
+        return (
+          `<button type="button" class="leg-alert sev-${DSA.esc(severity)}" ` +
+          `data-offset="${DSA.esc(alert.video_offset)}" ` +
+          `aria-label="Seek to ${DSA.esc(DSA.ruleLabel(alert.rule))} at ${DSA.esc(
+            DSA.offsetLabel(alert.video_offset)
+          )}">` +
+          `<span class="leg-alert-top">${DSA.severityBadge(severity)}` +
+          `<span class="leg-alert-time">${DSA.esc(DSA.offsetLabel(alert.video_offset))}</span></span>` +
+          `<span class="leg-alert-message">${DSA.esc(alert.message)}</span></button>`
+        );
+      })
+      .join("");
+    box.querySelectorAll(".leg-alert").forEach((button) => {
+      button.addEventListener("click", () =>
+        seekTo(state.leg, Number(button.dataset.offset))
+      );
+    });
+    box.setAttribute("aria-busy", "false");
   }
 
   function showTimelineError(message, retry) {
     const note = $("timeline-note");
     note.hidden = false;
-    note.innerHTML = `<span>${DSA.esc(message)}</span> <button type="button" class="btn-link">Retry</button>`;
+    note.innerHTML = `<span>${DSA.esc(message)}</span> ` +
+      '<button type="button" class="btn-link">Retry</button>';
     const button = note.querySelector("button");
     if (button) button.addEventListener("click", retry);
   }
 
-  /* ---------- Captions ---------- */
+  /* ---------- Captions / Now seeing ---------- */
 
   async function loadCaptionsForLeg(legId) {
     if (state.captions.has(legId) || state.captionLoading.has(legId)) {
@@ -299,7 +384,9 @@
     }
 
     try {
-      const data = await DSA.apiGet(`${DSA.API.frames}?leg=${encodeURIComponent(legId)}`);
+      const data = await DSA.apiGet(
+        `${DSA.API.frames}?leg=${encodeURIComponent(legId)}`
+      );
       const rows = (Array.isArray(data) ? data : [])
         .slice()
         .sort((left, right) => Number(left.video_offset) - Number(right.video_offset));
@@ -319,7 +406,7 @@
   }
 
   function captionHoldMs() {
-    const panel = $("caption-panel");
+    const panel = $("now-panel");
     const base = Number(panel && panel.dataset.minDisplayMs) || 1000;
     const rate = Math.max(1, Number($("player").playbackRate) || 1);
     return base / rate;
@@ -343,17 +430,20 @@
   }
 
   function showCaptionPlaceholder(message) {
-    $("caption-text").textContent = message;
-    $("caption-clock").textContent = "--:--:--";
-    $("caption-zone").textContent = "—";
+    $("now-caption").textContent = message;
+    $("now-clock").textContent = "--:--:--";
+    $("now-zone").textContent = "—";
+    $("now-altitude").textContent = "—";
     resetCaption();
   }
 
   function renderCaptionRow(row) {
     state.caption = { row, shownAt: Date.now() };
-    $("caption-text").textContent = row.caption || "No caption for this frame.";
-    $("caption-clock").textContent = DSA.clock(row.ts);
-    $("caption-zone").textContent = DSA.humanize(row.zone) || "unknown zone";
+    $("now-caption").textContent = row.caption || "No caption for this frame.";
+    $("now-clock").textContent = DSA.clock(row.ts);
+    const leg = currentLeg();
+    $("now-zone").textContent =
+      DSA.humanize(row.zone || (leg && leg.zone)) || "unknown zone";
     renderObjects(row.objects || []);
   }
 
@@ -361,7 +451,9 @@
     const token = ++state.captionPreview;
     try {
       const row = await DSA.apiGet(
-        `${DSA.API.framesAt}?leg=${encodeURIComponent(legId)}&t=${encodeURIComponent(offset)}`
+        `${DSA.API.framesAt}?leg=${encodeURIComponent(legId)}&t=${encodeURIComponent(
+          offset
+        )}`
       );
       if (
         token !== state.captionPreview ||
@@ -410,24 +502,72 @@
 
   function showCaptionError(legId, message, retry) {
     if (state.leg !== legId) return;
-    const text = $("caption-text");
-    text.innerHTML = `<span>${DSA.esc(message)}</span> <button type="button" class="btn-link">Retry</button>`;
+    const text = $("now-caption");
+    text.innerHTML =
+      `<span>${DSA.esc(message)}</span> ` +
+      '<button type="button" class="btn-link">Retry</button>';
     const button = text.querySelector("button");
     if (button) button.addEventListener("click", retry);
-    $("caption-clock").textContent = "--:--:--";
-    $("caption-zone").textContent = "—";
+    $("now-clock").textContent = "--:--:--";
+    $("now-zone").textContent = "—";
     resetCaption();
   }
 
-  function alertsForLeg(legId) {
-    return (state.alertsByLeg.get(legId) || []).filter((alert) =>
-      Number.isFinite(Number(alert.video_offset))
-    );
+  /* ---------- Entities on this leg ---------- */
+
+  async function loadEntities() {
+    try {
+      state.entities = (await DSA.apiGet(DSA.API.entities)) || [];
+    } catch (error) {
+      state.entities = [];
+      DSA.showError($("entity-strip"), error.message, loadEntities);
+      return;
+    }
+    const leg = currentLeg();
+    if (leg) renderEntities(leg.zone);
   }
+
+  function renderEntities(zone) {
+    const box = $("entity-strip");
+    box.setAttribute("aria-busy", "false");
+    if (state.entities === null) {
+      box.innerHTML = DSA.skeletonCards(3);
+      box.setAttribute("aria-busy", "true");
+      return;
+    }
+    const rows = state.entities.filter((entity) => entity.zone === zone);
+    $("entity-strip-count").textContent =
+      `${rows.length} ${DSA.plural(rows.length, "entity", "entities")}`;
+    if (!rows.length) {
+      DSA.showEmpty(box, "No entities tracked in this zone.");
+      return;
+    }
+    box.innerHTML = rows
+      .map(
+        (entity) =>
+          `<a class="entity-strip-card" href="/entities?zone=${encodeURIComponent(zone)}">` +
+          `<img src="${DSA.esc(entity.thumb_url)}" alt="" loading="lazy">` +
+          '<span class="entity-strip-meta">' +
+          `<span class="badge badge-${DSA.esc(entity.type)}">${DSA.esc(
+            DSA.titleCase(entity.type)
+          )}</span>` +
+          `<span class="entity-strip-visits mono">${DSA.esc(entity.visits)} ` +
+          `${DSA.esc(DSA.plural(Number(entity.visits), "visit"))}</span></span>` +
+          `<span class="entity-strip-title">${DSA.esc(DSA.entityTitle(entity))}</span>` +
+          `<span class="entity-color"><span class="color-dot" style="--dot:${
+            DSA.colorHex(entity.color)
+          }"></span>${DSA.esc(entity.color || "unknown")}</span></a>`
+      )
+      .join("");
+  }
+
+  /* ---------- Telemetry ---------- */
 
   function showTelemetryError(message, retry) {
     const status = $("telemetry-status");
-    status.innerHTML = `<span>${DSA.esc(message)}</span> <button type="button" class="btn-link">Retry</button>`;
+    status.innerHTML =
+      `<span>${DSA.esc(message)}</span> ` +
+      '<button type="button" class="btn-link">Retry</button>';
     const button = status.querySelector("button");
     if (button) button.addEventListener("click", retry);
   }
@@ -450,7 +590,9 @@
     }
 
     try {
-      const data = await DSA.apiGet(`${DSA.API.telemetry}?leg=${encodeURIComponent(legId)}`);
+      const data = await DSA.apiGet(
+        `${DSA.API.telemetry}?leg=${encodeURIComponent(legId)}`
+      );
       state.telemetryByLeg.set(legId, Array.isArray(data) ? data : []);
       if (state.leg === legId) render();
     } catch (error) {
@@ -464,8 +606,6 @@
     }
   }
 
-  /* ---------- Telemetry charts ---------- */
-
   const playbackCursorPlugin = {
     id: "playbackCursor",
     afterDatasetsDraw(chart, args, options) {
@@ -475,7 +615,7 @@
       if (x < chart.chartArea.left || x > chart.chartArea.right) return;
       const ctx = chart.ctx;
       ctx.save();
-      ctx.strokeStyle = "#38BDF8";
+      ctx.strokeStyle = "#6366f1";
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
@@ -493,7 +633,7 @@
       if (!chart.scales.y || !chart.chartArea) return;
       const ctx = chart.ctx;
       ctx.save();
-      ctx.strokeStyle = "rgba(140, 160, 191, 0.4)";
+      ctx.strokeStyle = "rgba(139, 155, 180, 0.4)";
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 4]);
       values.forEach((value) => {
@@ -556,23 +696,23 @@
             min: 0,
             max: xMax,
             ticks: {
-              color: "#8CA0BF",
+              color: "#8b9bb4",
               font: { size: 10, family: "JetBrains Mono" },
               maxTicksLimit: 6,
               callback: (value) => DSA.shortOffset(value),
             },
-            grid: { color: "rgba(36, 48, 74, 0.65)" },
-            border: { color: "#24304A" },
+            grid: { color: "rgba(36, 48, 68, 0.65)" },
+            border: { color: "#243044" },
           },
           y: {
             ...yOptions,
             ticks: {
-              color: "#8CA0BF",
+              color: "#8b9bb4",
               font: { size: 10, family: "JetBrains Mono" },
               callback: (value) => `${value} ${unit}`,
             },
-            grid: { color: "rgba(36, 48, 74, 0.65)" },
-            border: { color: "#24304A" },
+            grid: { color: "rgba(36, 48, 68, 0.65)" },
+            border: { color: "#243044" },
           },
         },
       },
@@ -587,7 +727,6 @@
     const leg = currentLeg();
     const note = $("telemetry-note");
     const status = $("telemetry-status");
-    const readout = $("telemetry-readout");
     note.hidden = true;
     note.textContent = "";
     status.textContent = "";
@@ -596,7 +735,7 @@
       setChartBoxes(false);
       note.hidden = false;
       note.textContent = "No patrol leg selected.";
-      readout.textContent = "—";
+      $("telemetry-readout").textContent = "—";
       return;
     }
 
@@ -604,7 +743,7 @@
     if (rows === undefined) {
       setChartBoxes(false);
       if (!state.telemetryErrors.has(legId)) status.textContent = "Loading telemetry…";
-      readout.textContent = "—";
+      $("telemetry-readout").textContent = "—";
       return;
     }
 
@@ -619,7 +758,7 @@
       setChartBoxes(false);
       note.hidden = false;
       note.textContent = "No telemetry samples for this leg.";
-      readout.textContent = "—";
+      $("telemetry-readout").textContent = "—";
       return;
     }
 
@@ -632,12 +771,13 @@
     }
 
     setChartBoxes(true);
-    const duration = Number(leg.duration_sec) || samples[samples.length - 1].video_offset;
+    const duration =
+      Number(leg.duration_sec) || samples[samples.length - 1].video_offset;
     const maxAltitude = Math.max(...samples.map((row) => Number(row.altitude)));
     state.charts.altitude = makeChart(
       $("altitude-chart"),
       samples.map((row) => ({ x: Number(row.video_offset), y: Number(row.altitude) })),
-      "#38BDF8",
+      "#6366f1",
       "m",
       [30, 120],
       null,
@@ -647,21 +787,33 @@
     state.charts.battery = makeChart(
       $("battery-chart"),
       samples.map((row) => ({ x: Number(row.video_offset), y: Number(row.battery) })),
-      "#34D399",
+      "#34d399",
       "%",
       [20],
       (context) =>
-        context.p0.parsed.y < 20 || context.p1.parsed.y < 20 ? "#F43F5E" : "#34D399",
+        context.p0.parsed.y < 20 || context.p1.parsed.y < 20
+          ? "#f43f5e"
+          : "#34d399",
       { min: 0, max: 100 },
       duration
     );
     $("altitude-chart").setAttribute(
-      "aria-label", `Altitude over playback time for leg ${leg.leg}`
+      "aria-label",
+      `Altitude over playback time for leg ${leg.leg}`
     );
     $("battery-chart").setAttribute(
-      "aria-label", `Battery over playback time for leg ${leg.leg}`
+      "aria-label",
+      `Battery over playback time for leg ${leg.leg}`
     );
     updateTelemetryCursor(Number($("player").currentTime) || 0);
+  }
+
+  function sampleAt(rows, seconds) {
+    let sample = rows[0] || null;
+    rows.forEach((row) => {
+      if (Number(row.video_offset) <= seconds + 0.05) sample = row;
+    });
+    return sample;
   }
 
   function updateTelemetryReadout(rows, seconds) {
@@ -673,14 +825,16 @@
     );
     if (!samples.length) {
       $("telemetry-readout").textContent = "—";
+      $("now-altitude").textContent = "—";
       return;
     }
-    let sample = samples[0];
-    samples.forEach((row) => {
-      if (Number(row.video_offset) <= seconds + 0.05) sample = row;
-    });
+    const sample = sampleAt(samples, seconds);
     $("telemetry-readout").textContent =
-      `Altitude ${Math.round(Number(sample.altitude))} m · Battery ${Math.round(Number(sample.battery))}%`;
+      `Altitude ${Math.round(Number(sample.altitude))} m · ` +
+      `Battery ${Math.round(Number(sample.battery))}%`;
+    if (Number.isFinite(Number(sample.altitude))) {
+      $("now-altitude").textContent = `${Math.round(Number(sample.altitude))} m`;
+    }
   }
 
   function updateTelemetryCursor(seconds) {
@@ -701,10 +855,13 @@
   function renderReplayControls() {
     document.querySelectorAll("#replay-speed .chip").forEach((chip) => {
       chip.setAttribute(
-        "aria-pressed", String(Number(chip.dataset.speed) === state.replay.speed)
+        "aria-pressed",
+        String(Number(chip.dataset.speed) === state.replay.speed)
       );
     });
-    $("replay-start").textContent = state.replay.active ? "Stop replay" : "Replay patrol";
+    $("replay-start").textContent = state.replay.active
+      ? "Stop replay"
+      : "Replay patrol";
   }
 
   function updateReplayStatus(text) {
@@ -730,7 +887,9 @@
     const perLeg = await Promise.all(
       state.legs.map(async (leg) => {
         if (state.alertsByLeg.has(leg.leg)) return state.alertsByLeg.get(leg.leg);
-        const data = await DSA.apiGet(`${DSA.API.alerts}?leg=${encodeURIComponent(leg.leg)}`);
+        const data = await DSA.apiGet(
+          `${DSA.API.alerts}?leg=${encodeURIComponent(leg.leg)}`
+        );
         const rows = Array.isArray(data) ? data : [];
         state.alertsByLeg.set(leg.leg, rows);
         return rows;
@@ -817,7 +976,7 @@
 
   function fireDueAlerts(seconds) {
     if (!state.replay.active) return;
-    const alerts = alertsForLeg(state.leg)
+    const alerts = (state.alertsByLeg.get(state.leg) || [])
       .slice()
       .sort(
         (left, right) =>
@@ -829,51 +988,9 @@
       if (state.replay.fired.has(key)) return;
       if (Number(alert.video_offset) > seconds + 0.05) return;
       state.replay.fired.add(key);
-      showToast(alert);
+      DSA.toast(`${DSA.ruleLabel(alert.rule)} — ${alert.message}`, alert.severity);
     });
   }
-
-  function showToast(alert) {
-    const region = $("toast-region");
-    const severity = alert.severity || "low";
-    const toast = document.createElement("article");
-    toast.className = `toast sev-${severity}`;
-
-    const top = document.createElement("div");
-    top.className = "toast-top";
-
-    const badge = document.createElement("span");
-    badge.className = `badge sev-${severity}`;
-    badge.textContent = DSA.severityLabel(alert.severity);
-
-    const rule = document.createElement("span");
-    rule.className = "toast-rule";
-    rule.textContent = DSA.ruleLabel(alert.rule);
-
-    const dismiss = document.createElement("button");
-    dismiss.type = "button";
-    dismiss.className = "toast-dismiss";
-    dismiss.setAttribute("aria-label", "Dismiss alert toast");
-    dismiss.textContent = "×";
-    dismiss.addEventListener("click", () => toast.remove());
-
-    top.append(badge, rule, dismiss);
-
-    const message = document.createElement("p");
-    message.className = "toast-message";
-    message.textContent = alert.message || "Alert";
-
-    const meta = document.createElement("p");
-    meta.className = "toast-meta mono";
-    meta.textContent = `${DSA.clock(alert.ts)} · ${DSA.humanize(alert.zone) || "unknown zone"}`;
-
-    toast.append(top, message, meta);
-    region.append(toast);
-    while (region.children.length > 3) region.firstElementChild.remove();
-    setTimeout(() => toast.remove(), 4000);
-  }
-
-  /* ---------- Init ---------- */
 
   function init() {
     const player = $("player");
@@ -897,11 +1014,12 @@
       if (!leg || !(Number(leg.duration_sec) > 0)) return;
       const rect = event.currentTarget.getBoundingClientRect();
       const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-      seekPlayer(ratio * Number(leg.duration_sec));
+      seekPlayer(ratio * Number(leg.duration_sec), true);
     });
 
     renderReplayControls();
     loadSummary();
+    loadEntities();
     loadLegs();
   }
 

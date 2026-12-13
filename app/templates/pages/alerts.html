@@ -1,21 +1,45 @@
-<section class="panel alerts-panel" id="alert-feed" aria-labelledby="alerts-title">
-  <div class="panel-head">
-    <div>
-      <p class="eyebrow">Triage</p>
-      <h2 id="alerts-title">Alert feed</h2>
+<section class="page-head" aria-labelledby="alerts-title">
+  <div>
+    <h2 class="page-title" id="alerts-title">Alerts</h2>
+    <p class="page-lede">Every episode-level alert with its evidence, rule, zone, time range and recommended action. Tick cards to build an incident report.</p>
+  </div>
+  <span class="count-pill" id="alert-count">—</span>
+</section>
+
+<section class="panel" id="alert-feed" aria-labelledby="alert-feed-title">
+  <h2 id="alert-feed-title" class="sr-only">Alert feed</h2>
+  <div class="toolbar">
+    <div class="toolbar-row">
+      <label class="field search-field" for="alert-search">
+        <span class="sr-only">Search alerts</span>
+        <input id="alert-search" type="search" maxlength="100" placeholder="Search rule, zone or message…">
+      </label>
+      <label class="field" for="alert-group">Group by
+        <select id="alert-group">
+          <option value="">None</option>
+          <option value="zone">Zone</option>
+          <option value="rule">Rule</option>
+        </select>
+      </label>
+      <label class="field" for="alert-sort">Sort
+        <select id="alert-sort">
+          <option value="newest">Newest</option>
+          <option value="severity">Severity</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-ghost" id="alert-clear">Clear all</button>
     </div>
-    <span class="count-pill" id="alert-count">—</span>
+    <div class="chip-row" id="alert-filters" role="group" aria-label="Filter alerts by severity"></div>
+    <div class="chip-row" id="alert-zone-filters" role="group" aria-label="Filter alerts by zone"></div>
+    <p class="mode-note" id="alert-mode-note" hidden>Scripted rule-engine cases. No footage to seek.</p>
   </div>
-  <div class="chip-row mode-switch" id="alert-mode" role="group" aria-label="Alert source">
-    <button type="button" class="chip" id="mode-real" data-mode="real" aria-pressed="true">Real footage</button>
-    <button type="button" class="chip" id="mode-simulated" data-mode="simulated" aria-pressed="false">Simulated scenario</button>
+  <div id="alert-list" class="alert-grid" aria-busy="true">
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
   </div>
-  <p class="mode-note" id="alert-mode-note" hidden>Scripted rule-engine cases. No footage to seek.</p>
-  <div class="chip-row" id="alert-filters" role="group" aria-label="Filter alerts by severity"></div>
-  <div class="chip-row" id="alert-zone-filters" role="group" aria-label="Filter alerts by zone"></div>
-  <div class="alert-list" id="alert-list" aria-busy="true">
-    <div class="skeleton skeleton-row"></div>
-    <div class="skeleton skeleton-row"></div>
-    <div class="skeleton skeleton-row"></div>
+  <div class="selection-bar" id="alert-selection" hidden>
+    <span class="selection-count" id="alert-selection-count">0 selected</span>
+    <a class="btn btn-primary" id="generate-report" href="/reports">Generate incident report</a>
   </div>
 </section>
