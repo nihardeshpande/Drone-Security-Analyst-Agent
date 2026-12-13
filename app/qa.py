@@ -123,7 +123,9 @@ def route(question):
             params["at"] = time.group(0)
         return {"tool": "get_alerts", "params": params}
 
-    if ENTITY_RE.search(q) or (WHICH_RE.search(q) and NOUN_RE.search(q)):
+    if ENTITY_RE.search(q) or (WHICH_RE.search(q) and NOUN_RE.search(q)) or (
+        re.search(r"\bhow many\b", q) and NOUN_RE.search(q)
+    ):
         params = {}
         noun = NOUN_RE.search(q)
         if noun:
@@ -300,8 +302,17 @@ def _where(first, last, legs):
     return f"{prefix}, from {start} to {end}"
 
 
-def _answer(tool, payload):
+def _answer(tool, payload, question=""):
     if tool == "get_summary":
+        leg = _explicit_leg(question)
+        if leg and leg in payload.get("per_leg", {}):
+            return payload["per_leg"][leg]
+        zone = _zone(question)
+        if zone and zone in ZONE_LEGS:
+            return payload["per_leg"].get(ZONE_LEGS[zone], payload["overall"])
+        if re.search(r"\b(clips?|videos?|footage|legs?)\b", question):
+            per_leg = payload.get("per_leg") or {}
+            return " ".join([payload["overall"], *per_leg.values()])
         return payload["overall"]
 
     if tool == "search_frames":
@@ -330,7 +341,7 @@ def _answer(tool, payload):
             return "No alerts match that question."
         levels = payload["by_severity"]
         latest = payload["latest"]
-        return (
+        text = (
             f"{count} {_plural(count, 'alert')} "
             f"{'matches' if count == 1 else 'match'}: "
             f"{levels['critical']} critical, {levels['high']} high, "
@@ -338,6 +349,12 @@ def _answer(tool, payload):
             f"Latest: “{latest['message']}” "
             f"({_spaces(latest['zone'])}, {latest['ts'][11:16]})."
         )
+        if re.search(
+            r"\b(action|actions|recommend|recommended|dispatch|handle|respond|response)\b",
+            question,
+        ) and latest.get("action"):
+            text += f" Recommended action: {latest['action']}"
+        return text
 
     if tool == "get_entity":
         count = payload["count"]
@@ -375,7 +392,7 @@ def answer_local(conn, question):
     intent = route(question)
     payload = run_tool(conn, intent["tool"], intent["params"])
     return {
-        "answer": _answer(intent["tool"], payload),
+        "answer": _answer(intent["tool"], payload, question),
         "tool_trace": [_trace(intent["tool"], intent["params"])],
     }
 

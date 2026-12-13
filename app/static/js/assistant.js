@@ -200,7 +200,7 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  function renderEvidence(sources) {
+  function renderEvidence(sources, question = "") {
     state.sources = Array.isArray(sources) ? sources : [];
     const list = $("evidence-list");
     $("evidence-count").textContent =
@@ -212,23 +212,68 @@
     const token = ++state.evidenceToken;
     list.innerHTML = DSA.skeletonCards(2);
     list.setAttribute("aria-busy", "true");
-    const needsAlert = state.sources.some(
-      (source) => source.kind === "alert" && Number.isInteger(Number(source.ref_id))
-    );
     const needsEntity = state.sources.some(
       (source) => source.kind === "entity" && Number.isInteger(Number(source.ref_id))
     );
     return Promise.all([
-      needsAlert ? lookup("alert") : [],
+      lookup("alert"),
       needsEntity ? lookup("entity") : [],
     ]).then(([alerts, entities]) => {
       if (token !== state.evidenceToken) return;
-      list.innerHTML = state.sources
-        .map((source) => sourceCard(source, alerts, entities))
-        .join("");
+      const hasAlertEvidence = state.sources.some((source) =>
+        ["alert", "entity", "zone"].includes(source.kind)
+      );
+      const related = hasAlertEvidence ? [] : relatedAlerts(question, alerts);
+      list.innerHTML =
+        state.sources
+          .map((source) => sourceCard(source, alerts, entities))
+          .join("") +
+        (related.length
+          ? '<h3 class="evidence-subhead">Related alert evidence</h3>' +
+            related
+              .map((alert) =>
+                DSA.evidenceCard(alert, { kindLabel: "related alert" })
+              )
+              .join("")
+          : "");
       list.setAttribute("aria-busy", "false");
       DSA.loadBoxes(list);
     });
+  }
+
+  function relatedAlerts(question, alerts) {
+    const q = String(question || "").toLowerCase();
+    const zones = [
+      ["perimeter street", "perimeter_street"],
+      ["perimeter_street", "perimeter_street"],
+      ["basement", "basement_exit"],
+      ["basement_exit", "basement_exit"],
+      ["main gate", "main_gate"],
+      ["main_gate", "main_gate"],
+    ];
+    const zone = zones.find(([needle]) => q.includes(needle));
+    const severity = DSA.SEVERITIES.find((level) => q.includes(level));
+    const rules = [];
+    if (/after[- ]hours\s+person/.test(q)) rules.push("after_hours_person");
+    if (/after[- ]hours\s+vehicle/.test(q)) rules.push("after_hours_vehicle");
+    if (/loiter/.test(q)) rules.push("loitering");
+    if (/battery/.test(q)) rules.push("battery_low");
+    if (/altitude/.test(q)) rules.push("altitude_out_of_band");
+    if (/burst/.test(q)) rules.push("multi_vehicle_burst");
+    if (!zone && !severity && !rules.length) return [];
+    return (alerts || [])
+      .filter(
+        (alert) =>
+          (!zone || alert.zone === zone[1]) &&
+          (!severity || alert.severity === severity) &&
+          (!rules.length || rules.includes(alert.rule))
+      )
+      .sort(
+        (left, right) =>
+          DSA.severityRank(left.severity) - DSA.severityRank(right.severity) ||
+          String(right.ts).localeCompare(String(left.ts))
+      )
+      .slice(0, 2);
   }
 
   async function lookup(kind) {
@@ -275,6 +320,22 @@
     );
   }
 
+  function zoneEvidenceCard(source, alerts) {
+    const rows = (alerts || []).filter((row) => row.zone === source.zone);
+    if (!rows.length) return genericEvidenceCard(source);
+    const worst = rows
+      .slice()
+      .sort(
+        (left, right) =>
+          DSA.severityRank(left.severity) - DSA.severityRank(right.severity) ||
+          String(right.ts).localeCompare(String(left.ts))
+      )[0];
+    return DSA.evidenceCard(worst, {
+      sourceId: source.id,
+      kindLabel: `zone · ${source.id}`,
+    });
+  }
+
   function sourceCard(source, alerts, entities) {
     const refId = Number(source.ref_id);
     if (source.kind === "alert" && Number.isInteger(refId)) {
@@ -286,6 +347,7 @@
         });
       }
     }
+    if (source.kind === "zone") return zoneEvidenceCard(source, alerts);
     if (source.kind === "entity" && Number.isInteger(refId)) {
       const entity = (entities || []).find((row) => Number(row.id) === refId);
       if (entity) return entityEvidenceCard(source, entity);
@@ -343,7 +405,7 @@
         degraded: (data && data.degraded) || "",
         trace: data && Array.isArray(data.tool_trace) ? data.tool_trace : [],
       });
-      renderEvidence((data && data.sources) || []);
+      renderEvidence((data && data.sources) || [], text);
     } catch (error) {
       state.chat.push({ role: "assistant", text: error.message, error: true, question: text });
     } finally {
@@ -366,7 +428,7 @@
 
   renderChatSuggestions();
   renderChat();
-  renderEvidence([]);
+  renderEvidence([], "");
   applyTab();
 
   const initial = DSA.readParams().get("q");

@@ -43,6 +43,17 @@ INJECTION_RE = re.compile(
     re.IGNORECASE,
 )
 REPORT_RE = re.compile(r"\breport\b", re.IGNORECASE)
+OVERVIEW_RE = re.compile(
+    r"\b(clips?|videos?|footage|patrol|overview|summary|describe|happened|activity)\b",
+    re.IGNORECASE,
+)
+CLIP_OVERVIEW_RE = re.compile(
+    r"\b(clips?|videos?|footage|patrols?)\b", re.IGNORECASE
+)
+ACTION_RE = re.compile(
+    r"\b(action|actions|recommend|recommended|dispatch|handle|respond|response|steps?)\b",
+    re.IGNORECASE,
+)
 ALERT_ID_RE = re.compile(
     r"\balerts?\s*(?:#|number|id)?\s*(\d+(?:\s*(?:,|and)\s*\d+)*)",
     re.IGNORECASE,
@@ -284,7 +295,7 @@ def _sentences(text, count=2):
 def _tool_facts(conn, question):
     intent = qa.route(question)
     payload = qa.run_tool(conn, intent["tool"], intent["params"])
-    return intent, payload, qa._answer(intent["tool"], payload)
+    return intent, payload, qa._answer(intent["tool"], payload, question)
 
 
 def _context(chunks, sources):
@@ -305,19 +316,79 @@ def _prompt(question, chunks, sources, payload):
     )
 
 
+def _response_steps(text, limit=4):
+    """Pull the numbered Response steps out of a knowledge-base playbook."""
+    match = re.search(
+        r"(?:##\s*Response\s*|\bResponse\s+)(?=\d+\.)(.+?)(?=\n##|\bNotes\b|\Z)",
+        str(text or ""),
+        re.S | re.I,
+    )
+    if match is None:
+        return ""
+    block = match.group(1)
+    steps = re.findall(
+        r"(\d+)\.\s+(.+?)(?=\s+\d+\.\s+|\s*\bNotes\b|\Z)",
+        block,
+        re.S | re.I,
+    )
+    if steps:
+        return " ".join(
+            f"{index}. {step.strip()}"
+            for index, (_number, step) in enumerate(steps[:limit], start=1)
+        )
+    return _sentences(block, 3)
+
+
 def _extractive(intent, tool_answer, chunks, sources, policy=False, question=""):
     parts = []
     counts_question = re.search(
         r"\b(how many|total|count|summar|overall)\b", question
     )
-    if not policy and (
-        intent["tool"] != "get_summary" or intent["params"] or counts_question
-    ):
+    overview_question = OVERVIEW_RE.search(question) is not None
+    clip_overview = CLIP_OVERVIEW_RE.search(question) is not None
+    explicit_scope = qa._explicit_leg(question) or qa._zone(question)
+    action_question = ACTION_RE.search(question) is not None
+    include_tool = (
+        (
+            not policy
+            and (
+                intent["tool"] != "get_summary"
+                or intent["params"]
+                or counts_question
+                or overview_question
+            )
+        )
+        or (
+            intent["tool"] == "get_summary"
+            and (qa._explicit_leg(question) or qa._zone(question))
+        )
+        or (intent["tool"] == "get_alerts" and action_question and intent["params"])
+    )
+    if include_tool and tool_answer:
         parts.append(tool_answer)
-    for chunk, source in zip(chunks[:2], sources[:2]):
-        sentence = _sentences(chunk["text"])
-        if sentence:
-            parts.append(f"{sentence} [{source['id']}]")
+
+    skip_chunks = (
+        intent["tool"] == "get_summary"
+        and bool(tool_answer)
+        and (clip_overview or qa._explicit_leg(question) is not None)
+    )
+
+    if policy:
+        for chunk, source in zip(chunks[:2], sources[:2]):
+            steps = _response_steps(chunk["text"])
+            if steps:
+                parts.append(f"{steps} [{source['id']}]")
+                break
+            sentence = _sentences(chunk["text"], 2)
+            if sentence:
+                parts.append(f"{sentence} [{source['id']}]")
+                break
+    elif not skip_chunks:
+        for chunk, source in zip(chunks[:2], sources[:2]):
+            sentence = _sentences(chunk["text"])
+            if sentence:
+                parts.append(f"{sentence} [{source['id']}]")
+
     text = " ".join(part for part in parts if part).strip()
     return text or (f"Nothing in the committed data matches that question.")
 
@@ -380,6 +451,7 @@ def answer(conn, question, history=None, client_ip="unknown", now=None, allow_ll
     chunks = retrieved["chunks"]
     filters = retrieved["filters"]
     security = kb.is_security_related(query, filters)
+    overview = OVERVIEW_RE.search(query) is not None
 
     if not security and (
         not chunks or retrieved["weak"] or kb.overlap(query, chunks[0]) < 2
@@ -405,7 +477,7 @@ def answer(conn, question, history=None, client_ip="unknown", now=None, allow_ll
         _cache_put(query, result)
         return result
 
-    if retrieved["weak"] and security:
+    if retrieved["weak"] and security and not overview:
         if allow_llm and llm.api_key() and _allow_model(now):
             try:
                 text = llm.generate(

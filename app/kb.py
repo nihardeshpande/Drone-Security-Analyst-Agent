@@ -27,13 +27,15 @@ SECURITY_TERMS = (
     "battery", "altitude", "drone", "evidence", "privacy", "retention",
     "escalation", "incident", "suspicious", "authorised", "unauthorised",
     "camera", "footage", "zone", "record", "report", "event", "frame",
-    "entity", "tracked", "log", "object",
+    "entity", "tracked", "log", "object", "clip", "clips", "video", "scene",
+    "leg", "overview", "summary", "site",
 )
 
 TOKEN_RE = re.compile(r"[a-z0-9]+")
 POLICY_RE = re.compile(
     r"\b(procedure|playbook|policy|sop|respond|response|steps?|should|"
-    r"what do (we|i)|how do (we|i)|guidance|process)\b"
+    r"what do (we|i)|how do (we|i)|guidance|process|action|actions|"
+    r"recommend|recommended|dispatch|handle|approach)\b"
 )
 BM25_FLOOR = -0.4
 
