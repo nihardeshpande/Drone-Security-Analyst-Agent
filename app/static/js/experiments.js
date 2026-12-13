@@ -86,6 +86,42 @@
     );
   }
 
+  const QA_METRICS = [
+    ["hit_at_k", "Retrieval hit@6"],
+    ["citation_validity", "Citation validity"],
+    ["numeric_match", "Numbers match the DB"],
+    ["refusal_accuracy", "Refusal accuracy"],
+    ["report_link_validity", "Report links"],
+    ["injection_safe", "Injection safety"],
+  ];
+
+  function renderQaExperiment(qa) {
+    const container = $("experiments-qa");
+    if (!qa || !qa.summary) {
+      renderExperimentNotRun(container);
+      return;
+    }
+    const summary = qa.summary;
+    const rows = QA_METRICS.map(([key, label]) => ({
+      cells: [
+        { text: label },
+        { text: `${Math.round(Number(summary[key] || 0) * 100)}%` },
+      ],
+    }));
+    rows.push({
+      cells: [
+        { text: "Cases passed" },
+        { text: `${summary.passed ?? 0} / ${summary.cases ?? 0}` },
+      ],
+      total: true,
+    });
+    container.innerHTML = experimentTable(
+      "Assistant evaluation metrics",
+      ["Metric", "Result"],
+      rows
+    );
+  }
+
   function renderExperiments() {
     const data = state.experiments;
     const status = $("experiments-status");
@@ -103,9 +139,11 @@
     retry.hidden = true;
     const fps = data.fps;
     const merge = data.merge;
+    const qa = data.qa;
+    const available = [fps, merge, qa].filter(Boolean).length;
     $("experiments-count").textContent =
-      fps && merge ? "Results" : fps || merge ? "Partial" : "Pending";
-    if (!fps && !merge) status.textContent = "No experiment results yet.";
+      available === 3 ? "Results" : available ? "Partial" : "Pending";
+    if (!available) status.textContent = "No experiment results yet.";
 
     if (fps && fps.decision) {
       decision.textContent = `Chosen sampling: ${fps.decision.fps} fps — ${fps.decision.rationale}`;
@@ -116,6 +154,7 @@
 
     renderFpsExperiment(fps);
     renderMergeExperiment(merge);
+    renderQaExperiment(qa);
   }
 
   async function loadExperiments() {

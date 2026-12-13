@@ -112,7 +112,9 @@ CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
 CREATE TABLE IF NOT EXISTS qa_cache (
     question TEXT PRIMARY KEY,
     answer TEXT NOT NULL,
-    tool_trace TEXT NOT NULL
+    tool_trace TEXT NOT NULL,
+    sources TEXT,
+    mode TEXT
 );
 
 CREATE TABLE IF NOT EXISTS zone_summaries (
@@ -125,6 +127,29 @@ CREATE TABLE IF NOT EXISTS experiment_results (
     result_json TEXT NOT NULL,
     generated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS qa_eval_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_at TEXT NOT NULL,
+    result_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kb_chunks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('doc','alert','event','entity','zone','telemetry')),
+    text TEXT NOT NULL,
+    zone TEXT,
+    leg TEXT,
+    ts_from TEXT,
+    ts_to TEXT,
+    severity TEXT,
+    ref_type TEXT,
+    ref_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_kind ON kb_chunks(kind);
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_zone ON kb_chunks(zone);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
     text,
@@ -161,6 +186,10 @@ VLM_CACHE_COLUMNS = {
     "raw_caption": "TEXT",
     "objects_json": "TEXT",
 }
+QA_CACHE_COLUMNS = {
+    "sources": "TEXT",
+    "mode": "TEXT",
+}
 
 
 def _add_missing_columns(conn, table, columns) -> None:
@@ -176,4 +205,5 @@ def init_db(conn: sqlite3.Connection) -> None:
     _add_missing_columns(conn, "events", EVENT_COLUMNS)
     _add_missing_columns(conn, "telemetry", TELEMETRY_COLUMNS)
     _add_missing_columns(conn, "vlm_cache", VLM_CACHE_COLUMNS)
+    _add_missing_columns(conn, "qa_cache", QA_CACHE_COLUMNS)
     conn.commit()

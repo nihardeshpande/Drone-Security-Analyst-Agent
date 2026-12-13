@@ -39,7 +39,8 @@ def build_index(conn):
         )
 
     with conn:
-        conn.execute("DELETE FROM search_fts")
+        # Keep kind='kb' rows: the assistant's index is rebuilt by scripts.build_kb.
+        conn.execute("DELETE FROM search_fts WHERE kind = 'frame'")
         conn.executemany(
             INSERT_SQL, [(row["text"], row["frame_id"]) for row in captions]
         )

@@ -86,8 +86,11 @@ If Render does not list Python 3.12.12, set `PYTHON_VERSION` to the nearest supp
 5. Health check path `/api/kpis`.
 6. Add environment variable `PYTHON_VERSION=3.12.12`.
 
-No other environment variable is needed. Do **not** set `GEMINI_API_KEY`, `OPENROUTER_API_KEY` or any
-secret: the deployed app makes no LLM calls and no outbound requests.
+No other environment variable is needed. The app works with **no key**: every page, alert, report and
+assistant answer still works, with the assistant falling back to extractive answers built from the
+knowledge base and SQLite tools. Optionally set `GEMINI_API_KEY` to let the assistant write grounded
+answers from retrieved passages; it is read from the environment, never committed, and skipped on
+quota, timeout or the daily cap. Do **not** set `OPENROUTER_API_KEY` at runtime.
 
 ### Free-tier spin-down and cold start
 
@@ -126,11 +129,14 @@ curl -sS -o /dev/null -D - -H "Range: bytes=0-1023" \
 # 4. Thumbnail
 curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' <URL>/media/thumbs/B/B_0003.jpg
 
-# 5. Q&A (cached, no key)
+# 5. Assistant (works with no key) and legacy Q&A cache
+curl -sS -X POST <URL>/api/assistant -H "Content-Type: application/json" \
+  -d '{"question":"How many critical alerts were at the main gate?"}'
+curl -sS -X POST <URL>/api/assistant -H "Content-Type: application/json" \
+  -d '{"question":"Generate a report for the main gate"}'
+curl -sS <URL>/kb/loitering
 curl -sS -X POST <URL>/api/qa -H "Content-Type: application/json" \
   -d '{"question":"What objects were in the video?"}'
-curl -sS -X POST <URL>/api/qa -H "Content-Type: application/json" \
-  -d '{"question":"Show all truck events"}'
 
 # 6. Cold start (after the service has been idle)
 curl -sS --max-time 120 -o /dev/null -w '%{http_code}\n' <URL>/api/kpis
@@ -144,7 +150,12 @@ Expected results:
   `"frame_count": 106`, `"event_count": 22`, `"leg_count": 3`.
 - Each Range request → `206`, `accept-ranges: bytes`, and the `content-range` shown above.
 - Thumbnail → `200 image/jpeg`.
-- Both Q&A calls → `200` with a non-empty `answer` and `tool_trace[0]` equal to `"cache:hit"`.
+- The site assistant call → `200` with an `answer`, at least one `source`, and
+  `mode: "extractive"` (or `"generated"` when a key is set).
+- The report call → `200` with `report.url` starting `/reports/view?type=zone`; opening it returns
+  printable HTML.
+- `/kb/loitering` → `200 text/html` with the knowledge-base document.
+- The legacy Q&A call → `200` with a non-empty `answer` and `tool_trace[0]` equal to `"cache:hit"`.
 - Cold start → `200` within 120 seconds; the next call is fast.
 - In a browser, clicking an alert seeks the player to that moment (DevTools shows `206` video
   responses), and captions track playback.
@@ -164,7 +175,9 @@ All data endpoints are idempotent GETs returning plain JSON, which keeps the sta
 | `GET /api/frames/search?leg=&from=&to=&objects=&q=` | Time, object-chip and FTS5 frame search |
 | `GET /api/entities` · `GET /api/entities/{id}` | Entity cards and sightings |
 | `GET /api/telemetry?leg=` | Telemetry series |
-| `POST /api/qa` | Local Q&A agent (`{"question": "..."}`) |
+| `POST /api/assistant` | RAG security assistant (`{"question": "...", "history": [...]}`) |
+| `GET /kb/{slug}` | Knowledge-base document cited by the assistant |
+| `POST /api/qa` | Legacy local Q&A agent (`{"question": "..."}`) |
 | `GET /media/videos/{file}` · `GET /media/thumbs/{path}` | Range-served video and thumbnails |
 
 ## Tests

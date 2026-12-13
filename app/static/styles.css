@@ -828,6 +828,31 @@ main {
 .chat-form input::placeholder { color: var(--muted); }
 .chat-form input:focus { border-color: var(--accent); outline: none; }
 .chat-status { min-height: 16px; margin-top: 6px; color: var(--muted); font-size: 11px; }
+.chat-lede { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.msg-body { white-space: pre-wrap; }
+.cite-ref {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  margin: 0 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: var(--accent);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  text-decoration: none;
+}
+.cite-ref:hover { border-color: var(--accent); }
+.msg-sources { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.msg-sources summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+.msg-sources ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.msg-sources li { font-size: 11px; line-height: 1.4; }
+.msg-sources .snippet { display: block; color: var(--muted); margin-top: 2px; }
+.msg-source-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cite-chip { font-size: 11px; text-decoration: none; }
+.msg-report { margin-top: 8px; }
+.msg-degraded { display: block; margin-top: 6px; color: var(--muted); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; }
+.chat-log[aria-busy="true"] { opacity: 0.75; }
 
 /* ---------- Static placeholder pages ---------- */
 

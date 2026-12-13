@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from app import pages
 from app.routers import (
     alerts,
+    assistant,
     entities,
     events,
     experiments,
@@ -33,6 +34,8 @@ app.include_router(telemetry.router, prefix="/api")
 app.include_router(scenarios.router, prefix="/api")
 app.include_router(experiments.router, prefix="/api")
 app.include_router(qa.router, prefix="/api")
+app.include_router(assistant.router, prefix="/api")
+app.include_router(assistant.page_router)
 app.include_router(reports.router, prefix="/api")
 app.include_router(reports.view_router)
 app.include_router(media.router, prefix="/media")

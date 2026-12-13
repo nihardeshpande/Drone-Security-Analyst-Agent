@@ -27,9 +27,10 @@ ONLINE (Render free tier; no VLM calls, no ffmpeg)
 - `telemetry(id, leg, ts, x, y, lat, lon, altitude, battery, zone)`
 - `summaries(key, text)` — overall + per-leg one-sentence summaries
 - `zone_summaries(zone, text)` — per-zone summaries
-- `kb_chunks(id, source, text)` — security knowledge base
-- `qa_cache(question, answer, tool_trace)`
-- FTS5 virtual table over frame captions + event text + kb_chunks text
+- `kb_chunks(id, source, title, kind, text, zone, leg, ts_from, ts_to, severity, ref_type, ref_id)` — security knowledge base documents + generated site chunks
+- `qa_cache(question, answer, tool_trace, sources, mode)` — offline-seeded answers; read-only at runtime
+- `qa_eval_results(id, run_at, result_json)` — assistant evaluation runs
+- FTS5 virtual table over frame captions + event text + kb_chunks text (`kind` discriminates)
 
 ## REST endpoints (JSON only)
 
@@ -40,7 +41,7 @@ ONLINE (Render free tier; no VLM calls, no ffmpeg)
 - `GET /api/entities` · `GET /api/entities/{id}`
 - `GET /api/telemetry?leg=`
 - `GET /api/summary/zones` · `GET /api/reports`
-- `POST /api/assistant` `{question}`
+- `POST /api/assistant` `{question, history?}` · `GET /kb/{slug}`
 - `GET /media/videos/{file}` (HTTP Range support) · `GET /media/thumbs/{path}`
 
 ## Pages

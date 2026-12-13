@@ -78,7 +78,7 @@ PAGES = (
         "path": "/assistant",
         "label": "Assistant",
         "title": "Assistant · Drone Security Analyst",
-        "description": "Ask the deterministic QA agent about objects, entities or alerts.",
+        "description": "Ask the security assistant about site data, procedures or reports, with cited sources.",
         "fragment": "assistant.html",
         "scripts": ("js/assistant.js",),
     },
