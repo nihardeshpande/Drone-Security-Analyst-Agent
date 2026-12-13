@@ -27,7 +27,11 @@ PANEL_IDS = {
         "telemetry-altitude-chart", "telemetry-battery-chart",
         "telemetry-speed-chart", "telemetry-status", "telemetry-note",
     ),
-    "/reports": ("reports-placeholder",),
+    "/reports": (
+        "report-builder", "report-form", "report-type", "report-zone",
+        "report-alert-list", "report-preview", "report-print",
+        "report-markdown", "report-json",
+    ),
     "/how-it-works": ("pipeline-diagram",),
 }
 
@@ -45,6 +49,7 @@ API_PATHS = (
     "/api/summary", "/api/summary/zones", "/api/kpis", "/api/legs",
     "/api/alerts", "/api/events", "/api/frames/search", "/api/entities",
     "/api/telemetry", "/api/scenarios", "/api/experiments", "/api/qa",
+    "/api/reports", "/api/reports/markdown",
 )
 
 STATE_COPY = (
@@ -139,11 +144,15 @@ def test_assets_served():
     for script in (
         "js/core.js", "js/overview.js", "js/video.js", "js/telemetry.js",
         "js/alerts.js", "js/events.js", "js/search.js", "js/entities.js",
-        "js/assistant.js", "js/experiments.js",
+        "js/assistant.js", "js/experiments.js", "js/reports.js",
     ):
         response = client.get(f"/static/{script}")
         assert response.status_code == 200
         assert "javascript" in response.headers["content-type"]
+
+    report_css = client.get("/static/report.css")
+    assert report_css.status_code == 200
+    assert report_css.headers["content-type"].startswith("text/css")
 
     vendor = client.get("/static/vendor/chart.umd.min.js")
     assert vendor.status_code == 200
@@ -270,6 +279,13 @@ def test_deep_link_contract():
     assert "updateParams" in telemetry
     assert "videoLink" in telemetry
 
+    reports = read_js("reports.js")
+    for key in ("type", "zone", "severity", "from", "to", "alert_ids"):
+        assert f'params.get("{key}")' in reports
+    assert "DSA.updateParams" in reports
+    assert "/reports/view?" in reports
+    assert "contentWindow.print" in reports
+
     for path in JS.glob("*.js"):
         if path.name == "video.js":
             continue
@@ -323,12 +339,38 @@ def test_states_preserved():
     assert "Not run yet" in rendered("/experiments")
 
 
-def test_placeholders_do_not_fetch():
+def test_reports_page_is_a_working_builder():
     body = rendered("/reports")
-    assert "Placeholder" in body
-    assert "static-lede" in body
-    assert script_sources(body) == ["/static/js/core.js"]
-    assert 'href="/alerts"' in body
+    assert "Placeholder" not in body
+    assert "static-lede" not in body
+    assert script_sources(body) == [
+        "/static/js/core.js", "/static/js/reports.js",
+    ]
+    assert 'id="report-preview"' in body
+    assert 'id="report-alert-picker"' in body
+
+
+def test_report_print_contract():
+    css = client.get("/static/report.css")
+    assert css.status_code == 200
+    assert css.headers["content-type"].startswith("text/css")
+    for token in (
+        "@page", "size: A4", "break-before", "break-inside",
+        "--paper: #FFFFFF", ".report-alert", ".report-table",
+    ):
+        assert token in css.text, f"report.css missing {token}"
+
+    view = client.get("/reports/view?type=site")
+    assert view.status_code == 200
+    assert view.headers["content-type"].startswith("text/html")
+    assert 'href="/static/report.css"' in view.text
+    assert "<script" not in view.text
+    assert 'id="report-summary"' in view.text
+    assert 'id="report-timeline"' in view.text
+    assert 'id="report-alerts"' in view.text
+    assert 'id="report-entities"' in view.text
+    assert 'id="report-telemetry"' in view.text
+    assert 'id="report-assumptions"' in view.text
 
 
 def test_patrol_map_removed():

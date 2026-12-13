@@ -1,11 +1,70 @@
-<section class="panel static-panel" id="reports-placeholder" aria-labelledby="reports-page-title">
+<section class="panel report-builder" id="report-builder" aria-labelledby="reports-title">
   <div class="panel-head">
     <div>
       <p class="eyebrow">Reports</p>
-      <h2 id="reports-page-title">Shift reports</h2>
+      <h2 id="reports-title">Shift and incident reports</h2>
     </div>
-    <span class="count-pill">Placeholder</span>
+    <span class="count-pill" id="report-count">—</span>
   </div>
-  <p class="static-lede">Shift and incident reports arrive with the report-generation feature. Until then, review the alert feed and the event log for the patrol evidence.</p>
-  <p class="placeholder-links"><a class="btn" href="/alerts">Alerts</a> <a class="btn" href="/events">Events</a></p>
+
+  <form class="report-form" id="report-form" aria-label="Report scope">
+    <div class="report-controls">
+      <label class="report-field" for="report-type">
+        <span class="control-label">Report type</span>
+        <select id="report-type">
+          <option value="site">Site patrol (all areas)</option>
+          <option value="zone">Zone report</option>
+          <option value="incident">Incident report</option>
+        </select>
+      </label>
+      <label class="report-field" for="report-zone">
+        <span class="control-label">Patrol area</span>
+        <select id="report-zone">
+          <option value="">All areas</option>
+        </select>
+      </label>
+      <label class="report-field" for="report-severity">
+        <span class="control-label">Severity</span>
+        <select id="report-severity">
+          <option value="">All severities</option>
+          <option value="critical">Critical</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
+      <label class="report-field" for="report-from">
+        <span class="control-label">From (UTC ISO)</span>
+        <input id="report-from" type="text" placeholder="2026-06-12T06:40:00Z" spellcheck="false" autocomplete="off">
+      </label>
+      <label class="report-field" for="report-to">
+        <span class="control-label">To (UTC ISO)</span>
+        <input id="report-to" type="text" placeholder="2026-06-12T07:11:00Z" spellcheck="false" autocomplete="off">
+      </label>
+    </div>
+
+    <fieldset class="report-alert-picker" id="report-alert-picker" hidden>
+      <legend>Alerts in this incident report</legend>
+      <div class="report-picker-actions">
+        <button type="button" class="btn btn-ghost" id="report-alert-select-all">Select all</button>
+        <button type="button" class="btn btn-ghost" id="report-alert-clear">Clear selection</button>
+      </div>
+      <div class="report-alert-list" id="report-alert-list" aria-busy="true">
+        <div class="skeleton skeleton-row"></div>
+      </div>
+    </fieldset>
+
+    <div class="report-actions">
+      <button type="button" class="btn btn-primary" id="report-print">Print</button>
+      <a class="btn" id="report-markdown" href="/api/reports/markdown?type=site">Download Markdown</a>
+      <button type="button" class="btn" id="report-json">Download JSON</button>
+    </div>
+  </form>
+
+  <div class="report-status" id="report-status" role="status" aria-live="polite"></div>
+
+  <div class="report-preview-wrap">
+    <iframe class="report-preview" id="report-preview" title="Report preview" src="/reports/view?type=site"></iframe>
+  </div>
+  <p class="report-hint muted">The preview is the printable A4 document. Use Print or the browser's Save as PDF.</p>
 </section>

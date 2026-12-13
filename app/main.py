@@ -15,6 +15,7 @@ from app.routers import (
     media,
     overview,
     qa,
+    reports,
     scenarios,
     telemetry,
 )
@@ -32,6 +33,8 @@ app.include_router(telemetry.router, prefix="/api")
 app.include_router(scenarios.router, prefix="/api")
 app.include_router(experiments.router, prefix="/api")
 app.include_router(qa.router, prefix="/api")
+app.include_router(reports.router, prefix="/api")
+app.include_router(reports.view_router)
 app.include_router(media.router, prefix="/media")
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
