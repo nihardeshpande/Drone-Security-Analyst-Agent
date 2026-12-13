@@ -330,6 +330,5 @@
   });
   $("search-clear").addEventListener("click", clearSearch);
 
-  loadLegs();
-  initSearch();
+  loadLegs().then(initSearch);
 })();
