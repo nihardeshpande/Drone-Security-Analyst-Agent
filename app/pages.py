@@ -87,9 +87,9 @@ PAGES = (
         "path": "/reports",
         "label": "Reports",
         "title": "Reports · Drone Security Analyst",
-        "description": "Shift and incident reports placeholder for the report-generation feature.",
+        "description": "Build and print site, zone and incident reports from the committed data.",
         "fragment": "reports.html",
-        "scripts": (),
+        "scripts": ("js/reports.js",),
     },
     {
         "key": "experiments",

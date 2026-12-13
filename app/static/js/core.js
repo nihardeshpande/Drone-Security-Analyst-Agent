@@ -17,6 +17,8 @@
     telemetry: "/api/telemetry",
     scenarios: "/api/scenarios",
     experiments: "/api/experiments",
+    reports: "/api/reports",
+    reportsMarkdown: "/api/reports/markdown",
     qa: "/api/qa",
   });
 

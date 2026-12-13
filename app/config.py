@@ -213,6 +213,24 @@ ZONE_SUMMARY = {
     "max_sentences": 2,
 }
 
+# Printable reports (feature 20). Facts come from SQL; prose is template text.
+# No wall clock and no model call, so identical params produce identical output.
+REPORTS = {
+    "site_name": "Flytbase site",
+    "data_notes": (
+        "Footage covers the daytime patrol window only (06:40–07:10 UTC).",
+        "Telemetry is simulated from app/config.py, not recorded from a real drone.",
+        "Basement exit and main gate are closed until 08:00; the perimeter street is always open.",
+    ),
+    "limits": (
+        "Detections come from an offline vision pass sampled at 2 fps; events shorter than a frame interval may be missed.",
+        "Entity matching is per zone, so the same object seen in two zones stays two entities.",
+        "Captions describe visible objects only; there is no audio, identity or plate recognition.",
+        "The report is composed from the committed SQLite snapshot; no live drone feed or model is queried.",
+        "All timestamps are UTC and taken from the committed rows.",
+    ),
+}
+
 # Simulated telemetry scenarios, interpolated by video_offset.
 # Every leg carries a full series; B/C model a drone hovering at an observation
 # point (small drift, 10-12 m, slow drain) over their CCTV footage.
