@@ -680,6 +680,14 @@ function renderAlerts(rows, severity) {
   list.innerHTML = rows
     .map((alert) => {
       const severityClass = `sev-${esc(alert.severity)}`;
+      const episodeMeta = [];
+      if (Number.isFinite(Number(alert.duration_sec))) {
+        episodeMeta.push(`${Number(alert.duration_sec).toFixed(1)} s`);
+      }
+      if (Number.isFinite(Number(alert.frame_count))) {
+        episodeMeta.push(`${Number(alert.frame_count)} ${plural(Number(alert.frame_count), "frame")}`);
+      }
+      const episodeSuffix = episodeMeta.length ? ` · ${esc(episodeMeta.join(" · "))}` : "";
       const label = `${severityLabel(alert.severity)} alert: ${alert.message} at ${humanize(alert.zone)}, ${clock(alert.ts)}. Activate to open the footage.`;
       return (
         `<button type="button" class="alert-row ${severityClass}" data-alert-id="${esc(alert.id)}" aria-label="${esc(label)}">` +
@@ -687,7 +695,7 @@ function renderAlerts(rows, severity) {
         '<span class="alert-body">' +
         `<span class="alert-top"><span class="badge ${severityClass}">${esc(severityLabel(alert.severity))}</span>` +
         `<span class="alert-rule">${esc(ruleLabel(alert.rule))}</span></span>` +
-        `<span class="alert-meta">${esc(humanize(alert.zone) || "unknown zone")} · <span class="mono">${esc(clock(alert.ts))}</span></span>` +
+        `<span class="alert-meta">${esc(humanize(alert.zone) || "unknown zone")} · <span class="mono">${esc(clock(alert.ts))}</span>${episodeSuffix}</span>` +
         `<span class="alert-message">${esc(alert.message)}</span>` +
         `<span class="alert-action"><span class="muted">Action:</span> ${esc(alert.action || "No recommended action recorded.")}</span>` +
         "</span></button>"

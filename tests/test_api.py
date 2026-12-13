@@ -29,9 +29,10 @@ VIDEO_BYTES = bytes(range(256)) * 8
 THUMB_BYTES = b"\xff\xd8\xff\xe0" + b"0" * 16 + b"\xff\xd9"
 
 ALERT_KEYS = {
-    "id", "rule", "severity", "zone", "ts", "leg", "video_offset",
-    "entity_id", "frame_id", "message", "action", "evidence_thumb",
-    "evidence_url",
+    "id", "rule", "severity", "zone", "ts", "first_ts", "last_ts",
+    "duration_sec", "frame_count", "leg", "video_offset",
+    "entity_id", "frame_id", "evidence_frame_id", "message", "action",
+    "evidence_thumb", "evidence_url", "entities",
 }
 ENTITY_KEYS = {
     "id", "type", "color", "zone", "labels", "detection_count",
@@ -42,7 +43,10 @@ FRAME_KEYS = {
     "id", "leg", "ts", "video_offset", "image_path", "thumb_path",
     "thumb_url", "caption", "zone",
 }
-EVENT_KEYS = {"id", "ts", "zone", "leg", "video_offset", "entity_id", "frame_id", "text"}
+EVENT_KEYS = {
+    "id", "ts", "zone", "leg", "video_offset", "entity_id", "frame_id",
+    "kind", "text",
+}
 TELEMETRY_KEYS = {
     "leg", "ts", "video_offset", "x", "y", "lat", "lon", "altitude",
     "battery", "zone",

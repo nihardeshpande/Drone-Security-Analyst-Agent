@@ -198,7 +198,7 @@ def test_loitering_10s():
     assert loiter[0].message == "Person loitering at perimeter street for 12 s, 12:00."
 
 
-def test_dedupe_same_rule_subject():
+def test_dedupe_episode_keys():
     def car(ts):
         return entity_from_text(
             "Black car at the gate",
@@ -208,23 +208,19 @@ def test_dedupe_same_rule_subject():
             entity_id=7,
         )
 
-    near = simulated(
+    duplicate = simulated(
+        dedupe(evaluate_entities([car(MIDNIGHT), car(MIDNIGHT)]))
+    )
+    assert len(rule(duplicate, "after_hours_vehicle")) == 1
+
+    separate_episodes = simulated(
         dedupe(
             evaluate_entities(
                 [car(MIDNIGHT), car("2026-06-13T00:04:59.000Z")]
             )
         )
     )
-    assert len(rule(near, "after_hours_vehicle")) == 1
-
-    boundary = simulated(
-        dedupe(
-            evaluate_entities(
-                [car(MIDNIGHT), car("2026-06-13T00:05:00.000Z")]
-            )
-        )
-    )
-    assert len(rule(boundary, "after_hours_vehicle")) == 2
+    assert len(rule(separate_episodes, "after_hours_vehicle")) == 2
 
 
 def test_all_scenario_triggers_are_simulated():

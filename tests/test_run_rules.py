@@ -1,3 +1,4 @@
+import json
 import re
 import sqlite3
 
@@ -135,15 +136,21 @@ def test_leg_c_alerts(tmp_path):
         ("after_hours_vehicle", "2026-06-12T06:50:00.500Z"),
         ("after_hours_vehicle", "2026-06-12T06:50:03.000Z"),
         ("after_hours_person", "2026-06-12T06:50:05.000Z"),
-        ("after_hours_person", "2026-06-12T06:50:05.500Z"),
         ("after_hours_vehicle", "2026-06-12T06:50:08.500Z"),
         ("multi_vehicle_burst", "2026-06-12T06:50:08.500Z"),
-        ("after_hours_vehicle", "2026-06-12T06:50:09.000Z"),
     ]
     burst = [row for row in alerts if row["rule"] == "multi_vehicle_burst"]
     assert len(burst) == 1
     assert burst[0]["message"] == "3 vehicles at main gate within 10 s, 06:50."
+    assert json.loads(burst[0]["entities"]) == [1, 2, 4]
     assert all(row["rule"] != "brief_person" for row in alerts)
+
+    # One alert per rule per entity: the fragmented worker is one entity.
+    persons = [row for row in alerts if row["rule"] == "after_hours_person"]
+    assert len(persons) == 1
+    assert persons[0]["first_ts"] == "2026-06-12T06:50:05.000Z"
+    assert persons[0]["last_ts"] == "2026-06-12T06:50:08.500Z"
+    assert persons[0]["frame_count"] == 8
     conn.close()
 
 
@@ -160,7 +167,12 @@ def test_leg_a_battery_only(tmp_path):
     assert alert["severity"] == "high"
     assert alert["zone"] == "perimeter_street"
     assert alert["ts"] == "2026-06-12T07:10:14.000Z"
+    assert alert["first_ts"] == "2026-06-12T07:10:14.000Z"
+    assert alert["last_ts"] == build_frame("A", 29)["ts"]
+    assert alert["duration_sec"] == 0.5
+    assert alert["frame_count"] == 2
     assert alert["evidence_thumb"] == build_frame("A", 28)["thumb_path"]
+    assert alert["evidence_frame_id"] == _frame_id(conn, "A", 28)
     assert alert["message"] == "Drone battery at 18% on perimeter street, 07:10."
     conn.close()
 
@@ -176,20 +188,29 @@ def test_battery_repetition_deduped(tmp_path):
     conn.close()
 
 
-def test_events_one_per_entity(tmp_path):
+def test_events_first_seen_and_left(tmp_path):
     conn = _connect(tmp_path)
     _leg_b(conn)
     assert _run(tmp_path, writer=FakeWriter()) == 0
 
     entities = _rows(conn, "entities")
     events = _rows(conn, "events")
-    assert len(events) == len(entities) == 4
-    assert [event["id"] for event in events] == [entity["id"] for entity in entities]
+    assert len(entities) == 4
+    assert len(events) == 5  # four first_seen + one left
+    assert [event["id"] for event in events] == [1, 2, 3, 4, 5]
+    assert [event["kind"] for event in events] == [
+        "first_seen",
+        "first_seen",
+        "first_seen",
+        "left",
+        "first_seen",
+    ]
     assert all(
         re.match(r"^[A-Z][a-z]+ .+, \d{2}:\d{2}\.$", event["text"])
         for event in events
     )
     assert events[0]["text"] == "Black car exiting the basement, 06:40."
+    assert events[3]["text"] == "Black person left basement exit, 06:40."
     conn.close()
 
 
@@ -199,7 +220,9 @@ def test_actions_cached_rerun(tmp_path):
 
     first_writer = FakeWriter()
     assert _run(tmp_path, writer=first_writer) == 0
-    assert len(first_writer.calls) == 6
+    # One call per (rule, zone): after-hours person, brief person, vehicle.
+    assert len(first_writer.calls) == 3
+    assert len({row["action"] for row in _rows(conn, "alerts")}) == 3
     assert all(row["action"] for row in _rows(conn, "alerts"))
     alerts_first = _rows(conn, "alerts")
     events_first = _rows(conn, "events")

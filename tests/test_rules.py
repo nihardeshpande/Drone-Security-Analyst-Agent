@@ -8,8 +8,10 @@ from app.rules import (
     Trigger,
     dedup_key,
     dedupe,
+    episodes_from_sightings,
     evaluate_entities,
     evaluate_telemetry,
+    event_left_text,
     event_text,
     is_open,
 )
@@ -41,7 +43,7 @@ def _entity(
     }
 
 
-def _trigger(rule, ts, entity_id=None, zone="basement_exit"):
+def _trigger(rule, ts, entity_id=None, zone="basement_exit", first_ts=None):
     return Trigger(
         rule=rule,
         severity=RULES[rule]["severity"],
@@ -51,6 +53,7 @@ def _trigger(rule, ts, entity_id=None, zone="basement_exit"):
         frame_id=1,
         evidence_thumb="thumbnails/x.jpg",
         message="message",
+        first_ts=first_ts,
     )
 
 
@@ -226,19 +229,140 @@ def test_loitering():
     assert dwell("2026-06-12T06:40:09.500Z") == []
 
 
-def test_dedupe_cooldown():
+def test_dedupe_episode_keys():
     first = _trigger("after_hours_person", "2026-06-12T06:40:00.000Z", entity_id=13)
-    near = _trigger("after_hours_person", "2026-06-12T06:44:59.000Z", entity_id=13)
-    boundary = _trigger("after_hours_person", "2026-06-12T06:45:00.000Z", entity_id=13)
+    duplicate = _trigger(
+        "after_hours_person",
+        "2026-06-12T06:44:59.000Z",
+        entity_id=13,
+        first_ts="2026-06-12T06:40:00.000Z",
+    )
+    later_episode = _trigger(
+        "after_hours_person",
+        "2026-06-12T06:45:00.000Z",
+        entity_id=13,
+        first_ts="2026-06-12T06:45:00.000Z",
+    )
     other = _trigger("after_hours_person", "2026-06-12T06:40:00.000Z", entity_id=14)
 
-    assert dedupe([first, near]) == [first]
-    assert dedupe([first, boundary]) == [first, boundary]
+    # Exact episode duplicates collapse; a later episode of the same entity stays.
+    assert dedupe([first, duplicate]) == [first]
+    assert dedupe([first, later_episode]) == [first, later_episode]
     assert dedupe([first, other]) == [first, other]
 
     assert dedup_key(first) == "after_hours_person:e13:2026-06-12T06:40:00.000Z"
     battery = _trigger("battery_low", "2026-06-12T07:10:14.000Z")
     assert dedup_key(battery) == "battery_low:basement_exit:2026-06-12T07:10:14.000Z"
+
+
+def _sighting(frame_id, ts, conf=0.9, bbox=None):
+    return {
+        "entity_id": 1,
+        "frame_id": frame_id,
+        "ts": ts,
+        "zone": "basement_exit",
+        "conf": conf,
+        "bbox": bbox,
+        "detection_id": frame_id,
+        "thumb_path": f"thumbnails/x/{frame_id}.jpg",
+    }
+
+
+def test_episodes_from_sightings():
+    sightings = [
+        _sighting(1, "2026-06-12T06:40:00.000Z"),
+        _sighting(2, "2026-06-12T06:40:00.500Z"),
+        _sighting(5, "2026-06-12T06:40:02.000Z"),
+    ]
+    # A 1.5 s gap stays inside the 4 s episode window.
+    episodes = episodes_from_sightings(sightings)
+    assert len(episodes) == 1
+    assert episodes[0]["first_ts"] == "2026-06-12T06:40:00.000Z"
+    assert episodes[0]["last_ts"] == "2026-06-12T06:40:02.000Z"
+    assert episodes[0]["duration_sec"] == 2.0
+    assert episodes[0]["frame_count"] == 3
+
+    split = episodes_from_sightings(
+        [
+            _sighting(1, "2026-06-12T06:40:00.000Z"),
+            _sighting(2, "2026-06-12T06:40:00.500Z"),
+            _sighting(11, "2026-06-12T06:40:05.000Z"),
+        ]
+    )
+    assert len(split) == 2
+    assert split[1]["first_ts"] == "2026-06-12T06:40:05.000Z"
+
+
+def test_episode_evidence_uses_best_frame():
+    episodes = episodes_from_sightings(
+        [
+            _sighting(1, "2026-06-12T06:40:00.000Z", conf=0.9, bbox="0,0,0.1,0.1"),
+            _sighting(2, "2026-06-12T06:40:00.500Z", conf=0.9, bbox="0,0,0.2,0.2"),
+            _sighting(3, "2026-06-12T06:40:01.000Z", conf=1.0, bbox="0,0,0.1,0.1"),
+        ]
+    )
+    assert episodes[0]["evidence_frame_id"] == 3
+
+    tie = episodes_from_sightings(
+        [
+            _sighting(1, "2026-06-12T06:40:00.000Z", conf=0.9, bbox="0,0,0.1,0.1"),
+            _sighting(2, "2026-06-12T06:40:00.500Z", conf=0.9, bbox="0,0,0.2,0.2"),
+        ]
+    )
+    assert tie[0]["evidence_frame_id"] == 2
+
+
+def test_telemetry_episode():
+    rows = [
+        _telemetry(battery=18.0, ts=f"2026-06-12T07:10:{14 + index // 2:02d}.{500 * (index % 2):03d}Z")
+        for index in range(4)
+    ]
+    triggers = [t for t in evaluate_telemetry(rows) if t.rule == "battery_low"]
+    assert len(triggers) == 1
+    assert triggers[0].frame_count == 4
+    assert triggers[0].duration_sec == 1.5
+
+    recovering = rows + [_telemetry(battery=25.0, ts="2026-06-12T07:10:16.000Z")]
+    recovering += [
+        _telemetry(battery=17.0, ts="2026-06-12T07:10:20.000Z"),
+        _telemetry(battery=16.0, ts="2026-06-12T07:10:20.500Z"),
+    ]
+    assert len([t for t in evaluate_telemetry(recovering) if t.rule == "battery_low"]) == 2
+
+
+def test_burst_lists_entities():
+    def vehicle(entity_id, second):
+        return _entity(
+            entity_id=entity_id,
+            type_="vehicle",
+            zone="main_gate",
+            first_seen=f"2026-06-12T06:50:{second:06.3f}Z",
+            last_seen=f"2026-06-12T06:50:{second:06.3f}Z",
+            labels=("car",),
+        )
+
+    triggers = [
+        t for t in evaluate_entities([vehicle(1, 0.5), vehicle(2, 3.0), vehicle(3, 8.5)])
+        if t.rule == "multi_vehicle_burst"
+    ]
+    assert len(triggers) == 1
+    assert triggers[0].entities == (1, 2, 3)
+    assert triggers[0].message == "3 vehicles at main gate within 10 s, 06:50."
+
+    six = [vehicle(index, index) for index in range(1, 7)]
+    bursts = [
+        t for t in evaluate_entities(six) if t.rule == "multi_vehicle_burst"
+    ]
+    assert len(bursts) == 1
+    assert bursts[0].entities == (1, 2, 3, 4, 5, 6)
+
+
+def test_event_left_text():
+    entity = _entity(type_="vehicle", labels=("car", "sedan", "suv"))
+    assert event_left_text(entity) == "Black car left basement exit, 06:40."
+
+    unknown = _entity(type_="vehicle", color=None, labels=("car",))
+    assert event_left_text(unknown) == "Unidentified car left basement exit, 06:40."
 
 
 def test_event_text():
@@ -247,6 +371,55 @@ def test_event_text():
 
     unknown = _entity(type_="vehicle", color=None, labels=("car",))
     assert event_text(unknown) == "Unidentified car exiting the basement, 06:40."
+
+
+def test_schema_migration_adds_episode_columns(tmp_path):
+    conn = sqlite3.connect(tmp_path / "legacy.db")
+    conn.executescript(
+        """
+        CREATE TABLE alerts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            rule TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            zone TEXT NOT NULL,
+            ts TEXT NOT NULL,
+            entity_id INTEGER,
+            frame_id INTEGER,
+            evidence_thumb TEXT NOT NULL,
+            message TEXT NOT NULL,
+            action TEXT,
+            dedup_key TEXT NOT NULL UNIQUE
+        );
+        CREATE TABLE events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT NOT NULL,
+            zone TEXT NOT NULL,
+            entity_id INTEGER,
+            frame_id INTEGER,
+            text TEXT NOT NULL
+        );
+        INSERT INTO alerts (rule, severity, zone, ts, evidence_thumb, message,
+                            dedup_key)
+        VALUES ('battery_low', 'high', 'z', 't', 'x.jpg', 'm', 'k');
+        INSERT INTO events (ts, zone, text) VALUES ('t', 'z', 'e');
+        """
+    )
+    conn.commit()
+
+    init_db(conn)
+    alert_columns = {row[1] for row in conn.execute("PRAGMA table_info(alerts)")}
+    assert {
+        "first_ts", "last_ts", "duration_sec", "frame_count",
+        "evidence_frame_id", "entities",
+    } <= alert_columns
+    event_columns = {row[1] for row in conn.execute("PRAGMA table_info(events)")}
+    assert "kind" in event_columns
+    assert conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
+    assert conn.execute("SELECT kind FROM events").fetchone()[0] == "first_seen"
+
+    init_db(conn)  # idempotent
+    assert conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
+    conn.close()
 
 
 def test_schema_alerts_events(tmp_path):

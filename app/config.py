@@ -105,6 +105,10 @@ ENTITY_MERGE = {
     "cross_clip": False,  # same car in zones B and C stays two entities
 }
 
+# One alert per entity episode: consecutive sightings closer than this are
+# one episode; a longer gap starts a new episode and a new alert.
+EPISODE_GAP_S = 4.0
+
 # Zone schedules and rule settings (feature 6). Open hours are site-clock
 # HH:MM taken from the telemetry ts; None means the zone is always open.
 ZONE_SCHEDULES = {

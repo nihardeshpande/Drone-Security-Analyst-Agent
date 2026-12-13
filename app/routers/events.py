@@ -27,7 +27,7 @@ def events(
     clause = f" WHERE {' AND '.join(where)}" if where else ""
     rows = conn.execute(
         "SELECT e.id, e.ts, e.zone, f.leg, f.video_offset, e.entity_id, "
-        "e.frame_id, e.text FROM events e "
+        "e.frame_id, e.kind, e.text FROM events e "
         f"LEFT JOIN frames f ON f.id = e.frame_id{clause} "
         "ORDER BY e.ts, e.id",
         params,
