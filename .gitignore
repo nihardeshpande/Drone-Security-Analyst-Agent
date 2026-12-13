@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 data/*.db-wal
 data/*.db-shm
+data/experiments/
