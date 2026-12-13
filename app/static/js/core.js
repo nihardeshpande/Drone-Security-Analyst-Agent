@@ -13,10 +13,10 @@
     events: "/api/events",
     frames: "/api/frames/search",
     framesAt: "/api/frames/at",
+    detections: "/api/detections",
     entities: "/api/entities",
     telemetry: "/api/telemetry",
     scenarios: "/api/scenarios",
-    experiments: "/api/experiments",
     reports: "/api/reports",
     reportsMarkdown: "/api/reports/markdown",
     qa: "/api/qa",
@@ -27,10 +27,8 @@
 
   const SUGGESTIONS = [
     "What objects were in the video?",
-    "Show all truck events",
     "What should we do for an after-hours person?",
     "How many critical alerts were at the main gate?",
-    "What is the loitering procedure?",
     "Generate a report for the main gate",
   ];
 
@@ -314,7 +312,16 @@
       : "";
     const thumb = options.simulated
       ? '<span class="sim-thumb" aria-hidden="true">SIM</span>'
-      : `<img class="evidence-thumb" src="${esc(alert.evidence_url || "")}" alt="" loading="lazy">`;
+      : '<span class="media-frame" data-frame-id="' +
+        `${esc(alert.evidence_frame_id ?? "")}">` +
+        `<img class="evidence-thumb" src="${esc(alert.evidence_url || "")}" alt="" loading="lazy">` +
+        '<span class="bbox-layer"></span></span>';
+    const sourceAttrs = options.sourceId
+      ? ` data-source-id="${esc(options.sourceId)}"`
+      : "";
+    const kindLabel = options.kindLabel
+      ? `<span class="evidence-kind">${esc(options.kindLabel)}</span>`
+      : "";
     const first = alert.first_ts || alert.ts;
     const last = alert.last_ts || alert.ts;
     const range =
@@ -334,7 +341,8 @@
       ? `<a class="btn evidence-open" href="${esc(href)}" aria-label="${esc(label)}">Open in video</a>`
       : "";
     return (
-      `<article class="evidence-card ${severityClass}" data-alert-id="${esc(alert.id)}">` +
+      `<article class="evidence-card ${severityClass}" data-alert-id="${esc(alert.id)}"${sourceAttrs}>` +
+      kindLabel +
       checkbox +
       thumb +
       '<div class="evidence-body">' +
@@ -393,6 +401,95 @@
       : "real";
   }
 
+  /* ---------- Evidence bounding boxes ---------- */
+
+  const BOX_CACHE = new Map();
+
+  function detectionColor(detection) {
+    const label = String(detection.label || "").toLowerCase();
+    if (["truck", "pickup", "lorry", "trailer"].some((word) => label.includes(word))) {
+      return "#facc15";
+    }
+    if (
+      detection.kind === "person" ||
+      ["person", "worker", "guard", "pedestrian"].some((word) => label.includes(word))
+    ) {
+      return "#f43f5e";
+    }
+    if (detection.kind === "vehicle") return "#fb923c";
+    return "#34d399";
+  }
+
+  function detectionBox(detection) {
+    const values = Array.isArray(detection.bbox) ? detection.bbox.map(Number) : null;
+    if (!values || values.length !== 4 || values.some((value) => !Number.isFinite(value))) {
+      return "";
+    }
+    let [x, y, w, h] = values;
+    if ((x + w > 1.02 || y + h > 1.02) && w > x && h > y) {
+      w -= x;
+      h -= y;
+    }
+    x = Math.max(0, Math.min(1, x));
+    y = Math.max(0, Math.min(1, y));
+    w = Math.max(0, Math.min(1 - x, w));
+    h = Math.max(0, Math.min(1 - y, h));
+    if (w < 0.01 || h < 0.01) return "";
+    const name = [detection.color, detection.label || detection.kind]
+      .filter(Boolean)
+      .join(" ");
+    const confidence =
+      detection.conf == null ? "" : ` (${Math.round(Number(detection.conf) * 100)}%)`;
+    return (
+      `<span class="bbox" style="left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%;` +
+      `width:${(w * 100).toFixed(2)}%;height:${(h * 100).toFixed(2)}%;` +
+      `--box-color:${detectionColor(detection)}" title="${esc(name + confidence)}"></span>`
+    );
+  }
+
+  /* Fetch boxes once per frame, then paint every [data-frame-id] image in root. */
+  function loadBoxes(root) {
+    const scope = root || document;
+    const nodes = Array.from(scope.querySelectorAll("[data-frame-id]"));
+    if (!nodes.length) return Promise.resolve();
+    const byNode = nodes
+      .map((node) => ({ node, frameId: Number(node.dataset.frameId) }))
+      .filter((entry) => Number.isInteger(entry.frameId) && entry.frameId > 0);
+    if (!byNode.length) return Promise.resolve();
+
+    const missing = Array.from(
+      new Set(
+        byNode
+          .map((entry) => entry.frameId)
+          .filter((frameId) => !BOX_CACHE.has(String(frameId)))
+      )
+    );
+
+    function paint() {
+      byNode.forEach(({ node, frameId }) => {
+        const layer = node.querySelector(".bbox-layer");
+        if (!layer) return;
+        const detections = BOX_CACHE.get(String(frameId)) || [];
+        layer.innerHTML = detections.map(detectionBox).join("");
+      });
+    }
+
+    if (!missing.length) {
+      paint();
+      return Promise.resolve();
+    }
+    return apiGet(`${API.detections}?frame_ids=${missing.join(",")}`)
+      .then((data) => {
+        missing.forEach((frameId) => {
+          BOX_CACHE.set(String(frameId), (data && data[String(frameId)]) || []);
+        });
+        paint();
+      })
+      .catch(() => {
+        /* Boxes are an enhancement; the image still renders without them. */
+      });
+  }
+
   window.DSA = {
     API,
     SEVERITIES,
@@ -435,5 +532,8 @@
     toast,
     navigate,
     sourceMode,
+    detectionColor,
+    detectionBox,
+    loadBoxes,
   };
 })();

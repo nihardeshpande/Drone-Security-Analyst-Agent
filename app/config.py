@@ -61,10 +61,8 @@ ASSISTANT = {
     "snippet_chars": 240,
     "suggested_questions": [
         "What objects were in the video?",
-        "Show all truck events",
         "What should we do for an after-hours person?",
         "How many critical alerts were at the main gate?",
-        "What is the loitering procedure?",
         "Generate a report for the main gate",
     ],
     "examples": [

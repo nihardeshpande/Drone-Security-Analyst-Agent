@@ -203,6 +203,7 @@
     list.setAttribute("aria-busy", "false");
     attachSelection();
     renderSelection();
+    DSA.loadBoxes(list);
   }
 
   async function loadAlerts() {

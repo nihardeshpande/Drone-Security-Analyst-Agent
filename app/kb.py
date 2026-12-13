@@ -194,6 +194,12 @@ def citation(chunk, index, snippet_chars=240):
         "kind": chunk["kind"],
         "url": source_url(chunk),
         "snippet": snippet,
+        "ref_type": chunk.get("ref_type"),
+        "ref_id": chunk.get("ref_id"),
+        "zone": chunk.get("zone"),
+        "leg": chunk.get("leg"),
+        "severity": chunk.get("severity"),
+        "ts_from": chunk.get("ts_from"),
     }
 
 

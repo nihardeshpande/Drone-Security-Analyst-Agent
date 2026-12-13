@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 import app.deps as deps
 import app.qa as agent
-from app.config import QA
+from app.config import ASSISTANT, QA
 from app.db import connect, init_db
 from app.deps import get_conn
 from app.main import app
@@ -404,5 +404,7 @@ def test_dashboard_suggestions_match_config():
     source = (
         Path(__file__).resolve().parent.parent / "app" / "static" / "js" / "core.js"
     ).read_text(encoding="utf-8")
-    for question in QA["suggested_questions"]:
+    for question in ASSISTANT["suggested_questions"]:
         assert question in source
+    assert "Show all truck events" not in source
+    assert "What is the loitering procedure?" not in source

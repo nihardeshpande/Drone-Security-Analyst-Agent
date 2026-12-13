@@ -456,6 +456,7 @@ def test_assistant_endpoint(client):
     }
     assert data["answer"]
     assert data["sources"]
+    assert all("ref_id" in source and "ref_type" in source for source in data["sources"])
 
 
 def test_assistant_validation(client):

@@ -16,7 +16,7 @@ client = TestClient(app)
 PANEL_IDS = {
     "/": (
         "summary-text", "kpi-grid", "zone-grid", "latest-alert-list",
-        "mini-assistant-form", "simulated-zone-grid",
+        "mini-assistant-form",
     ),
     "/video": (
         "player", "timeline", "now-panel", "now-caption", "caption-objects",
@@ -36,7 +36,6 @@ PANEL_IDS = {
         "chat-form", "chat-log", "chat-suggestions", "chat-status",
         "evidence-list", "assistant-tabs",
     ),
-    "/experiments": ("experiments-fps", "experiments-merge", "experiments-qa"),
     "/telemetry": (
         "telemetry-page", "telemetry-legs", "telemetry-summary",
         "telemetry-altitude-chart", "telemetry-battery-chart",
@@ -47,7 +46,6 @@ PANEL_IDS = {
         "report-alert-list", "report-preview", "report-print",
         "report-markdown", "report-json",
     ),
-    "/how-it-works": ("pipeline-diagram",),
 }
 
 NAV_PATHS = [
@@ -63,7 +61,7 @@ NAV_LABELS = [
 API_PATHS = (
     "/api/summary", "/api/summary/zones", "/api/kpis", "/api/legs",
     "/api/alerts", "/api/events", "/api/frames/search", "/api/entities",
-    "/api/telemetry", "/api/scenarios", "/api/experiments", "/api/qa",
+    "/api/telemetry", "/api/scenarios", "/api/detections", "/api/qa",
     "/api/assistant", "/api/reports", "/api/reports/markdown",
 )
 
@@ -73,8 +71,6 @@ STATE_COPY = (
     "No telemetry samples", "No telemetry rows", "Charts unavailable",
     "Chart unavailable", "Telemetry unavailable", "Replay stopped",
     "Replay complete", "No simulated scenarios",
-    "Loading experiment results", "No experiment results yet",
-    "Results unavailable",
 )
 
 SHARED_HELPERS = (
@@ -84,7 +80,8 @@ SHARED_HELPERS = (
     "colorHex", "skeletonRows", "skeletonCards", "showError", "showEmpty",
     "showEmptyAction", "focusPressed", "prefersReducedMotion", "readParams", "updateParams",
     "resolveLeg", "videoLink", "captionAt", "filterChip", "evidenceCard",
-    "toast", "navigate", "sourceMode",
+    "toast", "navigate", "sourceMode", "detectionColor", "detectionBox",
+    "loadBoxes",
 )
 
 
@@ -150,8 +147,7 @@ def test_shell_contract():
             "About this demo", "telemetry is simulated",
         ):
             assert token in body, f"{page['path']} missing shell token {token}"
-        assert "/experiments" in body
-        assert "/how-it-works" in body
+        assert "/docs" in body
 
 
 def test_nav_is_shared_and_active():
@@ -194,11 +190,13 @@ def test_assets_served():
     for script in (
         "js/core.js", "js/shell.js", "js/overview.js", "js/video.js",
         "js/telemetry.js", "js/alerts.js", "js/events.js", "js/search.js",
-        "js/entities.js", "js/assistant.js", "js/experiments.js", "js/reports.js",
+        "js/entities.js", "js/assistant.js", "js/reports.js",
     ):
         response = client.get(f"/static/{script}")
         assert response.status_code == 200
         assert "javascript" in response.headers["content-type"]
+
+    assert client.get("/static/js/experiments.js").status_code == 404
 
     report_css = client.get("/static/report.css")
     assert report_css.status_code == 200
@@ -271,6 +269,8 @@ def test_shell_keyboard_and_source_contract():
         "/alerts",
     ):
         assert token in shell, f"shell.js missing {token}"
+    assert 'page === "overview"' in shell
+    assert 'switchEl.remove()' in shell
     assert "localStorage" not in shell
 
 
@@ -280,13 +280,40 @@ def test_overview_contract():
     for token in (
         "DSA.API.summaryZones", "DSA.videoLink", "DSA.severityBadge",
         "DSA.entityTitle", "zone-card", "zone-alerts-wrap", "latest-alert-list",
-        "mini-assistant", "No alerts", "Simulated", "sourceMode",
-        "params.get(\"zone\")",
+        "mini-assistant", "No alerts", "zoneSnapshot", "data-frame-id",
+        "DSA.loadBoxes", "params.get(\"zone\")",
     ):
         assert token in overview, f"overview.js missing {token}"
+    assert "sourceMode" not in overview
     assert 'id="zone-grid"' in page
-    assert 'id="simulated-zone-grid"' in page
     assert 'id="latest-alert-list"' in page
+    assert 'id="simulated-zone-grid"' not in page
+    assert 'class="box-legend"' in page
+
+
+def test_evidence_box_contract():
+    core = read_js("core.js")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    for token in (
+        "detectionColor", "detectionBox", "loadBoxes", "API.detections",
+        "data-frame-id", "#f43f5e", "#fb923c", "#facc15", "#34d399",
+        "media-frame", "bbox-layer",
+    ):
+        assert token in core, f"core.js missing {token}"
+    assert "DSA.loadBoxes" in read_js("alerts.js")
+    assistant = read_js("assistant.js")
+    for token in ("DSA.loadBoxes", "media-frame", "bbox-layer"):
+        assert token in assistant, f"assistant.js missing {token}"
+    for selector in (".media-frame", ".bbox", ".box-legend", ".box-swatch"):
+        assert selector in css, f"styles.css missing {selector}"
+
+
+def test_removed_pages_are_gone():
+    assert client.get("/experiments").status_code == 404
+    assert client.get("/how-it-works").status_code == 404
+    layout = LAYOUT.read_text(encoding="utf-8")
+    assert "/experiments" not in layout
+    assert "/how-it-works" not in layout
 
 
 def test_alerts_contract():
@@ -359,7 +386,8 @@ def test_assistant_contract():
     for token in (
         "parsed-row", "parsed-chip", "evidence-list", "highlightSource",
         "assistant-tab-evidence", "Open report", "Thinking", '.get("q")',
-        "cite-ref", "is-highlighted",
+        "cite-ref", "is-highlighted", "sourceCard", "lookup", "ref_id",
+        "DSA.loadBoxes", "media-frame",
     ):
         assert token in assistant, f"assistant.js missing {token}"
     assert 'id="evidence-panel"' in page
@@ -422,7 +450,7 @@ def test_deep_link_contract():
 
     overview = read_js("overview.js")
     assert 'params.get("zone")' in overview
-    assert "sourceMode" in overview
+    assert "sourceMode" not in overview
 
     video = read_js("video.js")
     assert 'params.get("leg")' in video
@@ -454,7 +482,6 @@ def test_states_preserved():
         assert phrase in all_page_source, f"missing state copy: {phrase}"
     assert "aria-busy" in all_page_source
     assert "AbortController" in read_js("search.js")
-    assert "Not run yet" in rendered("/experiments")
 
 
 def test_reports_page_is_a_working_builder():

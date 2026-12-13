@@ -43,9 +43,14 @@
   }
 
   function initSource() {
+    const page = document.body.dataset.page || "";
+    if (page === "overview") {
+      const switchEl = $("source-switch");
+      if (switchEl) switchEl.remove();
+      return;
+    }
     setPressed($("source-real"), source === "real");
     setPressed($("source-simulated"), source === "simulated");
-    const page = document.body.dataset.page || "";
     if (source === "simulated" && !["overview", "alerts"].includes(page)) {
       $("source-note").hidden = false;
     }

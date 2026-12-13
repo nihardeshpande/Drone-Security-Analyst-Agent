@@ -13,6 +13,8 @@
     chatBusy: false,
     sources: [],
     tab: "chat",
+    evidenceToken: 0,
+    lookups: { alert: null, entity: null },
   };
 
   const MODE_LABELS = {
@@ -205,20 +207,90 @@
       `${state.sources.length} ${DSA.plural(state.sources.length, "source")}`;
     if (!state.sources.length) {
       DSA.showEmpty(list, "Sources appear here after an answer.");
-      return;
+      return Promise.resolve();
     }
-    list.innerHTML = state.sources
-      .map(
-        (source) =>
-          `<article class="evidence-card" data-source-id="${DSA.esc(source.id)}">` +
-          `<span class="evidence-kind">${DSA.esc(source.kind || "source")} · ${DSA.esc(
-            source.id
-          )}</span>` +
-          `<h3><a href="${DSA.esc(source.url)}">${DSA.esc(source.title)}</a></h3>` +
-          `<p>${DSA.esc(source.snippet || "")}</p></article>`
-      )
-      .join("");
-    list.setAttribute("aria-busy", "false");
+    const token = ++state.evidenceToken;
+    list.innerHTML = DSA.skeletonCards(2);
+    list.setAttribute("aria-busy", "true");
+    const needsAlert = state.sources.some(
+      (source) => source.kind === "alert" && Number.isInteger(Number(source.ref_id))
+    );
+    const needsEntity = state.sources.some(
+      (source) => source.kind === "entity" && Number.isInteger(Number(source.ref_id))
+    );
+    return Promise.all([
+      needsAlert ? lookup("alert") : [],
+      needsEntity ? lookup("entity") : [],
+    ]).then(([alerts, entities]) => {
+      if (token !== state.evidenceToken) return;
+      list.innerHTML = state.sources
+        .map((source) => sourceCard(source, alerts, entities))
+        .join("");
+      list.setAttribute("aria-busy", "false");
+      DSA.loadBoxes(list);
+    });
+  }
+
+  async function lookup(kind) {
+    if (state.lookups[kind]) return state.lookups[kind];
+    const path = kind === "alert" ? DSA.API.alerts : DSA.API.entities;
+    try {
+      state.lookups[kind] = (await DSA.apiGet(path)) || [];
+    } catch (error) {
+      state.lookups[kind] = [];
+    }
+    return state.lookups[kind];
+  }
+
+  function genericEvidenceCard(source) {
+    return (
+      `<article class="evidence-card" data-source-id="${DSA.esc(source.id)}">` +
+      `<span class="evidence-kind">${DSA.esc(source.kind || "source")} · ${DSA.esc(
+        source.id
+      )}</span>` +
+      `<h3><a href="${DSA.esc(source.url)}">${DSA.esc(source.title)}</a></h3>` +
+      `<p>${DSA.esc(source.snippet || "")}</p></article>`
+    );
+  }
+
+  function entityEvidenceCard(source, entity) {
+    return (
+      `<article class="evidence-card" data-source-id="${DSA.esc(source.id)}">` +
+      `<span class="evidence-kind">entity · ${DSA.esc(source.id)}</span>` +
+      '<span class="media-frame" ' +
+      `data-frame-id="${DSA.esc(entity.best_frame_id ?? "")}">` +
+      `<img class="evidence-thumb" src="${DSA.esc(entity.thumb_url)}" alt="" loading="lazy">` +
+      '<span class="bbox-layer"></span></span>' +
+      '<div class="evidence-body">' +
+      `<h3>${DSA.esc(DSA.entityTitle(entity))}</h3>` +
+      `<p>${DSA.esc(source.snippet || "")}</p>` +
+      '<div class="evidence-meta">' +
+      `<span>${DSA.esc(DSA.humanize(entity.zone) || "unknown zone")}</span>` +
+      `<span class="mono">${DSA.esc(entity.visits)} ${DSA.esc(
+        DSA.plural(Number(entity.visits), "visit")
+      )}</span></div>` +
+      `<a class="btn evidence-open" href="/entities?zone=${encodeURIComponent(
+        entity.zone || ""
+      )}">Open entity</a></div></article>`
+    );
+  }
+
+  function sourceCard(source, alerts, entities) {
+    const refId = Number(source.ref_id);
+    if (source.kind === "alert" && Number.isInteger(refId)) {
+      const alert = (alerts || []).find((row) => Number(row.id) === refId);
+      if (alert) {
+        return DSA.evidenceCard(alert, {
+          sourceId: source.id,
+          kindLabel: `alert · ${source.id}`,
+        });
+      }
+    }
+    if (source.kind === "entity" && Number.isInteger(refId)) {
+      const entity = (entities || []).find((row) => Number(row.id) === refId);
+      if (entity) return entityEvidenceCard(source, entity);
+    }
+    return genericEvidenceCard(source);
   }
 
   function highlightSource(sourceId) {

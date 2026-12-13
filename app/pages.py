@@ -145,26 +145,6 @@ PAGES = (
         "scripts": ("js/reports.js",),
         "nav": True,
     },
-    {
-        "key": "experiments",
-        "path": "/experiments",
-        "label": "Experiments",
-        "title": "Experiments · Drone Security Analyst",
-        "description": "Sampling and entity-memory experiment results.",
-        "fragment": "experiments.html",
-        "scripts": ("js/experiments.js",),
-        "nav": False,
-    },
-    {
-        "key": "how-it-works",
-        "path": "/how-it-works",
-        "label": "How it works",
-        "title": "How it works · Drone Security Analyst",
-        "description": "Offline analysis pipeline and the online dashboard it feeds.",
-        "fragment": "how-it-works.html",
-        "scripts": (),
-        "nav": False,
-    },
 )
 
 PAGE_BY_KEY = {page["key"]: page for page in PAGES}

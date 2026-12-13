@@ -1,8 +1,8 @@
 "use strict";
 
 /* Overview: one-sentence site summary, KPI cards, one card per patrol area
-   with expandable alerts, latest alerts and a mini assistant. URL state:
-   ?source=real|simulated, ?zone=, ?leg=. */
+   with a boxed evidence snapshot and expandable alerts, latest alerts and a
+   mini assistant. URL state: ?zone=, ?leg=. */
 
 (function () {
   const DSA = window.DSA;
@@ -14,8 +14,6 @@
     payload: null,
     kpis: null,
     alerts: [],
-    scenarios: null,
-    source: DSA.sourceMode(params),
     zone: params.get("zone") || "",
   };
 
@@ -50,10 +48,10 @@
     );
   }
 
-  function alertRow(alert, simulated) {
+  function alertRow(alert) {
     const severity = String(alert.severity || "low");
     const severityClass = `sev-${DSA.esc(severity)}`;
-    const href = simulated ? null : DSA.videoLink(alert.leg, alert.video_offset);
+    const href = DSA.videoLink(alert.leg, alert.video_offset);
     const label =
       `${DSA.severityLabel(severity)} alert, ${DSA.ruleLabel(alert.rule)} at ` +
       `${DSA.humanize(alert.zone) || "unknown zone"}, ${DSA.clock(alert.ts)}: ${alert.message}` +
@@ -66,7 +64,6 @@
       open +
       '<span class="alert-body">' +
       `<span class="alert-top">${DSA.severityBadge(severity)}` +
-      (simulated ? '<span class="badge badge-simulated">Simulated</span>' : "") +
       `<span class="alert-rule">${DSA.esc(DSA.ruleLabel(alert.rule))}</span></span>` +
       `<span class="alert-meta"><span class="mono">${DSA.esc(DSA.clock(alert.ts))}</span> · ` +
       `${DSA.esc(DSA.humanize(alert.zone) || "unknown zone")}</span>` +
@@ -75,6 +72,23 @@
       `${DSA.esc(alert.action || "No recommended action recorded.")}</span>` +
       "</span>" +
       close
+    );
+  }
+
+  function zoneSnapshot(alerts) {
+    if (!alerts.length) return "";
+    const worst = alerts
+      .slice()
+      .sort(
+        (left, right) =>
+          DSA.severityRank(left.severity) - DSA.severityRank(right.severity)
+      )[0];
+    if (!worst || worst.evidence_frame_id == null || !worst.evidence_url) return "";
+    return (
+      '<span class="media-frame zone-snapshot" ' +
+      `data-frame-id="${DSA.esc(worst.evidence_frame_id)}">` +
+      `<img src="${DSA.esc(worst.evidence_url)}" alt="" loading="lazy">` +
+      '<span class="bbox-layer"></span></span>'
     );
   }
 
@@ -87,7 +101,7 @@
     const list = alerts.length
       ? `<details class="zone-alerts-wrap"${state.zone === card.zone ? " open" : ""}>` +
         `<summary>${alerts.length} ${DSA.esc(DSA.plural(alerts.length, "alert"))}</summary>` +
-        `<div class="zone-alerts">${alerts.map((alert) => alertRow(alert, false)).join("")}</div>` +
+        `<div class="zone-alerts">${alerts.map(alertRow).join("")}</div>` +
         "</details>"
       : "";
     return (
@@ -98,56 +112,11 @@
       window +
       DSA.severityBadge(status) +
       "</div>" +
+      zoneSnapshot(alerts) +
       `<p class="zone-summary">${DSA.esc(card.summary)}</p>` +
       severityCountsRow(card.counts || {}) +
       entityChips(Array.isArray(card.entities) ? card.entities : []) +
       list +
-      "</article>"
-    );
-  }
-
-  function simulatedGroups(rows) {
-    const order = ((state.payload && state.payload.zones) || []).map((card) => card.zone);
-    const groups = new Map();
-    rows.forEach((row) => {
-      const zone = row.zone || "unassigned";
-      if (!groups.has(zone)) groups.set(zone, []);
-      groups.get(zone).push(row);
-    });
-    const known = order.filter((zone) => groups.has(zone));
-    const extra = Array.from(groups.keys())
-      .filter((zone) => !order.includes(zone))
-      .sort();
-    return known.concat(extra).map((zone) => ({ zone, rows: groups.get(zone) }));
-  }
-
-  function zoneLabel(zone) {
-    const cards = (state.payload && state.payload.zones) || [];
-    const match = cards.find((card) => card.zone === zone);
-    return match ? match.label : DSA.titleCase(DSA.humanize(zone));
-  }
-
-  function simulatedCard(zone, rows) {
-    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
-    rows.forEach((row) => {
-      if (counts[row.severity] != null) counts[row.severity] += 1;
-    });
-    const status = DSA.SEVERITIES.find((severity) => counts[severity]) || "clear";
-    const total = rows.length;
-    const summary =
-      `${total} simulated ${DSA.plural(total, "alert")} ` +
-      `(${counts.critical} critical, ${counts.high} high, ` +
-      `${counts.medium} medium, ${counts.low} low).`;
-    return (
-      '<article class="zone-card is-simulated">' +
-      '<div class="zone-head">' +
-      `<h3 class="zone-name">${DSA.esc(zoneLabel(zone))}</h3>` +
-      '<span class="badge badge-simulated">SIM</span>' +
-      DSA.severityBadge(status) +
-      "</div>" +
-      `<p class="zone-summary">${DSA.esc(summary)}</p>` +
-      severityCountsRow(counts) +
-      `<div class="zone-alerts">${rows.map((row) => alertRow(row, true)).join("")}</div>` +
       "</article>"
     );
   }
@@ -160,6 +129,7 @@
     $("summary-status").textContent = "";
     grid.innerHTML = cards.map(zoneCard).join("");
     grid.setAttribute("aria-busy", "false");
+    DSA.loadBoxes(grid);
     const total = cards.reduce((sum, card) => sum + Number(card.alert_count || 0), 0);
     const areas = cards.filter((card) => !card.unassigned).length;
     $("zone-count").textContent =
@@ -185,13 +155,6 @@
     }
   }
 
-  function renderMode() {
-    const simulated = state.source === "simulated";
-    $("patrol-panel").hidden = simulated;
-    $("simulated-section").hidden = !simulated;
-    if (simulated) loadScenarios();
-  }
-
   async function loadZones() {
     const grid = $("zone-grid");
     grid.innerHTML = DSA.skeletonCards(3);
@@ -199,45 +162,12 @@
     try {
       state.payload = await DSA.apiGet(DSA.API.summaryZones);
       renderZones();
-      if (state.source === "simulated" && Array.isArray(state.scenarios)) {
-        renderScenarios();
-      }
     } catch (error) {
       $("summary-text").textContent = "Summary unavailable.";
       grid.innerHTML = "";
       grid.setAttribute("aria-busy", "false");
       DSA.showError($("summary-status"), "Summary unavailable.", loadZones);
       DSA.showError($("zone-status"), "Patrol areas unavailable.", loadZones);
-    }
-  }
-
-  function renderScenarios() {
-    const rows = state.scenarios || [];
-    const grid = $("simulated-zone-grid");
-    grid.setAttribute("aria-busy", "false");
-    if (!rows.length) {
-      DSA.showEmpty(grid, "No simulated scenarios available.");
-      return;
-    }
-    grid.innerHTML = simulatedGroups(rows)
-      .map((group) => simulatedCard(group.zone, group.rows))
-      .join("");
-  }
-
-  async function loadScenarios() {
-    const grid = $("simulated-zone-grid");
-    if (Array.isArray(state.scenarios)) {
-      renderScenarios();
-      return;
-    }
-    grid.innerHTML = DSA.skeletonCards(3);
-    grid.setAttribute("aria-busy", "true");
-    try {
-      const data = await DSA.apiGet(DSA.API.scenarios);
-      state.scenarios = Array.isArray(data) ? data : [];
-      renderScenarios();
-    } catch (error) {
-      DSA.showError(grid, error.message, loadScenarios);
     }
   }
 
@@ -320,7 +250,7 @@
         );
         return;
       }
-      list.innerHTML = latest.map((alert) => alertRow(alert, false)).join("");
+      list.innerHTML = latest.map((alert) => alertRow(alert)).join("");
       list.setAttribute("aria-busy", "false");
     } catch (error) {
       DSA.showError(list, error.message, loadLatest);
@@ -354,7 +284,6 @@
     askMiniAssistant($("mini-assistant-input").value);
   });
 
-  renderMode();
   loadKpis();
   loadLatest();
   loadZones();
