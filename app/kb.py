@@ -102,6 +102,14 @@ def _boost(chunk, filters, policy=False):
         score += 1.5
     if filters.get("severity") and chunk["severity"] == filters["severity"]:
         score += 1.0
+    # A document whose title/slug names the question's subject is the specific
+    # playbook, not a generic SOP that happens to mention the same words.
+    title = set(
+        TOKEN_RE.findall(
+            f"{chunk['title']} {chunk.get('ref_id') or ''}".lower()
+        )
+    )
+    score += min(3, len(title & set(filters["tokens"])))
     if chunk["kind"] == "doc":
         # Policy questions want the written playbook over a matching alert row.
         score += 3.0 if policy else 0.25
