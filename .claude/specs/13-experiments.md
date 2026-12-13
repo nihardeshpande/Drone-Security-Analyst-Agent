@@ -1,6 +1,6 @@
 # 13 — experiments
 
-**Feature:** 13 · **Name:** experiments · **Tier:** wow · **Status:** draft (2026-12-13)
+**Feature:** 13 · **Name:** experiments · **Tier:** wow · **Status:** implemented (2026-12-13)
 
 ## Overview
 
@@ -217,19 +217,19 @@
 
 ## Acceptance checklist
 
-- [ ] `.claude/specs/13-experiments.md` exists with every section above.
-- [ ] `python -m scripts.run_experiments` reports six fps rows (B/C × 1/2/4) with fps, frames, VLM calls and caught/not; the 2 fps row matches the committed DB and makes no new calls.
-- [ ] The fps rows are reproducible by SQL against the committed/scratch DBs; `1 fps` vs `2 fps` vs `4 fps` numbers are reported rather than asserted, and the decision follows FR-7.
-- [ ] The merge table shows stateless vs stateful entities and visits for leg B's sustained and brief persons plus totals, with a concrete difference (sustained 5 vs 1, brief 2 vs 1, totals 7 vs 2).
-- [ ] `EXPERIMENTS["decision"]` names the chosen rate with a numeric rationale; `FPS` matches it; the `FPS` comment names the experiment.
-- [ ] `experiment_results` holds exactly the `fps` and `merge` rows; committed `frames` (106), `detections` (550), `entities` (22), `alerts` (14) and `events` (22) are unchanged.
-- [ ] `GET /api/experiments` returns `{generated_at, fps, merge}` with nulls for absent experiments; it is a read-only plain GET and `/api/kpis` is unchanged.
-- [ ] The Experiments tab renders both tables and the decision from the payload; loading, `Not run yet`, `No experiment results yet` and error/Retry states work; no values are hardcoded.
-- [ ] The tab is fetched lazily on first activation, cached, keyboard/assistive readable, and does not overflow at 360 px.
-- [ ] `pytest -q` is green, including updated ingest, dashboard and new experiment tests; no feature-2/5/8/9/12 endpoint, test or committed row regressed.
-- [ ] `app/` imports no `scripts/`, ffmpeg or network code; no runtime package, key or build step is added; the page works with no VLM key.
-- [ ] `data/experiments/` is gitignored and not committed; only `data/droneops.db` changes in `data/`.
-- [ ] Detection boxes remain absent and no accuracy is claimed.
+- [x] `.claude/specs/13-experiments.md` exists with every section above.
+- [x] `python -m scripts.run_experiments` reports six fps rows (B/C × 1/2/4) with fps, frames, VLM calls and caught/not; the 2 fps row matches the committed DB and makes no new calls.
+- [x] The fps rows are reproducible by SQL against the committed/scratch DBs; `1 fps` vs `2 fps` vs `4 fps` numbers are reported rather than asserted, and the decision follows FR-7.
+- [x] The merge table shows stateless vs stateful entities and visits for leg B's sustained and brief persons plus totals, with a concrete difference (sustained 5 vs 1, brief 2 vs 1, totals 7 vs 2).
+- [x] `EXPERIMENTS["decision"]` names the chosen rate with a numeric rationale; `FPS` matches it; the `FPS` comment names the experiment.
+- [x] `experiment_results` holds exactly the `fps` and `merge` rows; committed `frames` (106), `detections` (550), `entities` (22), `alerts` (14) and `events` (22) are unchanged.
+- [x] `GET /api/experiments` returns `{generated_at, fps, merge}` with nulls for absent experiments; it is a read-only plain GET and `/api/kpis` is unchanged.
+- [x] The Experiments tab renders both tables and the decision from the payload; loading, `Not run yet`, `No experiment results yet` and error/Retry states work; no values are hardcoded.
+- [x] The tab is fetched lazily on first activation, cached, keyboard/assistive readable, and does not overflow at 360 px.
+- [x] `pytest -q` is green, including updated ingest, dashboard and new experiment tests; no feature-2/5/8/9/12 endpoint, test or committed row regressed.
+- [x] `app/` imports no `scripts/`, ffmpeg or network code; no runtime package, key or build step is added; the page works with no VLM key.
+- [x] `data/experiments/` is gitignored and not committed; only `data/droneops.db` changes in `data/`.
+- [x] Detection boxes remain absent and no accuracy is claimed.
 
 ## UI/UX
 
