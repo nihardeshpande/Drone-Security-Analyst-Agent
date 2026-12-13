@@ -61,6 +61,15 @@ def test_scenarios_work_without_db():
         app.dependency_overrides.clear()
 
 
+def test_scenarios_do_not_leak_into_real_alerts():
+    alerts = client.get("/api/alerts")
+    assert alerts.status_code == 200
+    rows = alerts.json()
+    assert rows
+    assert all("simulated" not in row for row in rows)
+    assert client.get("/api/kpis").json()["alert_count"] == len(rows)
+
+
 def test_scenarios_use_rule_engine_messages():
     rows = {row["rule"]: row for row in _rows()}
 

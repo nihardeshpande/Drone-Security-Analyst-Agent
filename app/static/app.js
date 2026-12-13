@@ -12,6 +12,8 @@ const API = Object.freeze({
   events: "/api/events",
   frames: "/api/frames/search",
   entities: "/api/entities",
+  telemetry: "/api/telemetry",
+  scenarios: "/api/scenarios",
   qa: "/api/qa",
 });
 
@@ -63,10 +65,18 @@ const state = {
   leg: null,
   alerts: [],
   alertSeverity: "",
+  alertSource: "real",
   alertsByLeg: new Map(),
+  scenarios: null,
   captions: new Map(),
   captionErrors: new Map(),
   captionLoading: new Set(),
+  telemetryByLeg: new Map(),
+  telemetryErrors: new Map(),
+  charts: { altitude: null, battery: null },
+  replay: { active: false, speed: 1, fired: new Set(), preparing: false },
+  pendingAutoplay: false,
+  view: "console",
   events: [],
   entities: [],
   searchDomain: null,
@@ -103,6 +113,12 @@ function offsetLabel(value) {
   const minutes = Math.floor(seconds / 60);
   const rest = seconds - minutes * 60;
   return `${String(minutes).padStart(2, "0")}:${rest.toFixed(1).padStart(4, "0")}`;
+}
+
+function shortOffset(value) {
+  const seconds = Math.max(0, Number(value) || 0);
+  const minutes = Math.floor(seconds / 60);
+  return `${String(minutes).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 }
 
 function humanize(value) {
@@ -330,6 +346,7 @@ function renderLegTabs() {
       `<span class="leg-id mono">${esc(leg.leg)}</span>` +
       `<span class="leg-name">${esc(leg.kind)} · ${esc(humanize(leg.zone))}</span>`;
     button.addEventListener("click", () => {
+      if (state.replay.active) stopReplay("Replay stopped");
       selectLeg(leg.leg);
       focusPressed(tabs);
     });
@@ -374,6 +391,11 @@ function selectLeg(legId, offset = null) {
     updateTimelineEnd(leg);
     loadTimelineForLeg(legId);
     loadCaptionsForLeg(legId);
+    loadTelemetryForLeg(legId);
+    renderMapChrome();
+    renderMapTelemetry(0);
+    renderChartsForLeg(legId);
+    if (state.replay.active) updateReplayStatus();
   } else if (offset != null) {
     seekPlayer(offset);
   }
@@ -384,6 +406,8 @@ function seekTo(legId, offset) {
   if (legId == null || offset == null) return;
   const leg = state.legs.find((item) => item.leg === legId);
   if (!leg) return;
+
+  if (state.replay.active && state.leg !== legId) stopReplay("Replay stopped");
 
   if (state.leg === legId) seekPlayer(offset);
   else selectLeg(legId, Number(offset));
@@ -414,6 +438,7 @@ function onLoadedMetadata() {
     const duration = Number(player.duration);
     player.currentTime = Number.isFinite(duration) && duration > 0 ? Math.min(target, duration) : target;
   }
+  if (state.pendingAutoplay && state.replay.active) applyReplayPlayback();
   onTimeUpdate();
 }
 
@@ -428,6 +453,9 @@ function onTimeUpdate() {
   $("timeline-playhead").style.left = `${ratio * 100}%`;
   $("timeline-now").textContent = offsetLabel(seconds);
   updateCaption(seconds);
+  renderMapTelemetry(seconds);
+  updateTelemetryCursor(seconds);
+  fireDueAlerts(seconds);
 }
 
 function updateTimelineEnd(leg) {
@@ -445,10 +473,12 @@ async function loadLegs() {
 
     if (!state.legs.length) {
       $("leg-tabs").innerHTML = "";
+      $("replay-start").disabled = true;
       showPlayerStatus("No patrol legs available.", loadLegs);
       return;
     }
 
+    $("replay-start").disabled = false;
     renderLegTabs();
     const initial = state.legs.find((leg) => leg.leg === state.leg) || state.legs[0];
     selectLeg(initial.leg);
@@ -462,14 +492,20 @@ async function loadLegs() {
 async function loadTimelineForLeg(legId) {
   const cached = state.alertsByLeg.get(legId);
   if (cached) {
-    if (state.leg === legId) renderTimeline(cached);
+    if (state.leg === legId) {
+      renderTimeline(cached);
+      renderMapChrome();
+    }
     return;
   }
   try {
     const data = await apiGet(`${API.alerts}?leg=${encodeURIComponent(legId)}`);
     const rows = Array.isArray(data) ? data : [];
     state.alertsByLeg.set(legId, rows);
-    if (state.leg === legId) renderTimeline(rows);
+    if (state.leg === legId) {
+      renderTimeline(rows);
+      renderMapChrome();
+    }
   } catch (error) {
     if (state.leg === legId) showTimelineError(error.message, () => loadTimelineForLeg(legId));
   }
@@ -1020,15 +1056,761 @@ async function sendQuestion(question) {
   }
 }
 
+/* ---------- View tabs ---------- */
+
+const VIEWS = [
+  { key: "console", tab: "tab-console", panel: "view-console" },
+  { key: "experiments", tab: "tab-experiments", panel: "view-experiments" },
+  { key: "how", tab: "tab-how", panel: "view-how" },
+];
+
+function initViewTabs() {
+  const tabs = VIEWS.map((view) => $(view.tab));
+
+  function activate(index) {
+    const view = VIEWS[index];
+    VIEWS.forEach((item, itemIndex) => {
+      const selected = itemIndex === index;
+      $(item.tab).setAttribute("aria-selected", String(selected));
+      $(item.tab).tabIndex = selected ? 0 : -1;
+      $(item.panel).hidden = !selected;
+    });
+    state.view = view.key;
+    if (view.key === "console") {
+      requestAnimationFrame(resizeCharts);
+    } else {
+      $("player").pause();
+      stopReplay("Replay stopped");
+    }
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => activate(index));
+    tab.addEventListener("keydown", (event) => {
+      let next = null;
+      if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = tabs.length - 1;
+      if (next == null) return;
+      event.preventDefault();
+      tabs[next].focus();
+      activate(next);
+    });
+  });
+}
+
+/* ---------- Patrol map ---------- */
+
+const SEVERITY_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
+
+function severityRank(severity) {
+  return SEVERITY_RANK[severity] || 0;
+}
+
+function highestSeverity(rows) {
+  return rows.reduce(
+    (best, row) => (severityRank(row.severity) > severityRank(best) ? row.severity : best),
+    ""
+  );
+}
+
+function mapZones() {
+  return Array.from(document.querySelectorAll("#site-map .zone[data-zone]"));
+}
+
+function alertsForLeg(legId) {
+  return (state.alertsByLeg.get(legId) || []).filter((alert) =>
+    Number.isFinite(Number(alert.video_offset))
+  );
+}
+
+function renderMapChrome() {
+  const leg = currentLeg();
+  const alerts = alertsForLeg(state.leg);
+  const byZone = new Map();
+  alerts.forEach((alert) => {
+    const entry = byZone.get(alert.zone) || { count: 0, severity: "" };
+    entry.count += 1;
+    if (severityRank(alert.severity) > severityRank(entry.severity)) {
+      entry.severity = alert.severity;
+    }
+    byZone.set(alert.zone, entry);
+  });
+
+  mapZones().forEach((group) => {
+    const zone = group.dataset.zone;
+    group.classList.remove(
+      "is-active", "is-alert-critical", "is-alert-high", "is-alert-medium", "is-alert-low"
+    );
+    if (leg && leg.zone === zone) group.classList.add("is-active");
+    const info = byZone.get(zone);
+    if (info) group.classList.add(`is-alert-${info.severity}`);
+    const title = group.querySelector("title");
+    if (title) {
+      title.textContent = info
+        ? `${humanize(zone)} · ${info.count} ${plural(info.count, "alert")} · highest ${info.severity}`
+        : `${humanize(zone)} · no alerts`;
+    }
+  });
+
+  const readout = $("map-readout");
+  const telemetry = state.telemetryByLeg.get(state.leg);
+  if (!leg) {
+    readout.textContent = "No patrol leg selected.";
+  } else if (telemetry !== undefined && !telemetry.length) {
+    readout.textContent = "No telemetry for this leg.";
+  } else if (!alerts.length) {
+    readout.textContent = `Leg ${leg.leg} · ${humanize(leg.zone)} · No alerts on this leg.`;
+  } else {
+    readout.textContent =
+      `Leg ${leg.leg} · ${humanize(leg.zone)} · ${alerts.length} ${plural(alerts.length, "alert")} ` +
+      `· highest ${highestSeverity(alerts)}`;
+  }
+}
+
+function renderMapTelemetry(seconds) {
+  const leg = currentLeg();
+  const path = $("telemetry-path");
+  const drone = $("drone-marker");
+  const camera = $("camera-marker");
+  const rows = (state.telemetryByLeg.get(state.leg) || []).filter(
+    (row) => Number.isFinite(Number(row.x)) && Number.isFinite(Number(row.y))
+  );
+
+  if (!leg || !rows.length) {
+    path.setAttribute("points", "");
+    drone.setAttribute("hidden", "");
+    camera.setAttribute("hidden", "");
+    return;
+  }
+
+  if (leg.kind === "drone") {
+    camera.setAttribute("hidden", "");
+    drone.removeAttribute("hidden");
+    path.setAttribute(
+      "points",
+      rows.map((row) => `${Number(row.x) * 100},${Number(row.y) * 100}`).join(" ")
+    );
+    const samples = rows.filter((row) => Number.isFinite(Number(row.video_offset)));
+    let sample = samples[0] || rows[0];
+    samples.forEach((row) => {
+      if (Number(row.video_offset) <= seconds + 0.05) sample = row;
+    });
+    drone.setAttribute(
+      "transform",
+      `translate(${Number(sample.x) * 100} ${Number(sample.y) * 100})`
+    );
+  } else {
+    drone.setAttribute("hidden", "");
+    path.setAttribute("points", "");
+    camera.removeAttribute("hidden");
+    const sample = rows[0];
+    camera.setAttribute(
+      "transform",
+      `translate(${Number(sample.x) * 100} ${Number(sample.y) * 100})`
+    );
+  }
+}
+
+function showMapError(message, retry) {
+  const status = $("map-status");
+  status.hidden = false;
+  status.innerHTML =
+    `<span>${esc(message)}</span> <button type="button" class="btn-link">Retry</button>`;
+  const button = status.querySelector("button");
+  if (button) button.addEventListener("click", retry);
+}
+
+function showTelemetryError(message, retry) {
+  const status = $("telemetry-status");
+  status.innerHTML =
+    `<span>${esc(message)}</span> <button type="button" class="btn-link">Retry</button>`;
+  const button = status.querySelector("button");
+  if (button) button.addEventListener("click", retry);
+}
+
+async function loadTelemetryForLeg(legId) {
+  const render = () => {
+    const seconds = Number($("player").currentTime) || 0;
+    renderMapChrome();
+    renderMapTelemetry(seconds);
+    renderChartsForLeg(legId);
+    updateTelemetryCursor(seconds);
+  };
+
+  if (state.telemetryByLeg.has(legId)) {
+    if (state.leg === legId) {
+      $("map-status").hidden = true;
+      render();
+    }
+    return;
+  }
+
+  state.telemetryErrors.delete(legId);
+  if (state.leg === legId) {
+    $("map-status").hidden = false;
+    $("map-status").textContent = "Loading telemetry…";
+    $("telemetry-status").textContent = "Loading telemetry…";
+  }
+
+  try {
+    const data = await apiGet(`${API.telemetry}?leg=${encodeURIComponent(legId)}`);
+    state.telemetryByLeg.set(legId, Array.isArray(data) ? data : []);
+    if (state.leg === legId) {
+      $("map-status").hidden = true;
+      $("map-status").textContent = "";
+      render();
+    }
+  } catch (error) {
+    state.telemetryErrors.set(legId, error.message);
+    if (state.leg === legId) {
+      showMapError(error.message, () => loadTelemetryForLeg(legId));
+      showTelemetryError(error.message, () => loadTelemetryForLeg(legId));
+      $("telemetry-note").hidden = false;
+      $("telemetry-note").textContent = "Telemetry unavailable.";
+      setChartBoxes(false);
+    }
+  }
+}
+
+/* ---------- Telemetry charts ---------- */
+
+const playbackCursorPlugin = {
+  id: "playbackCursor",
+  afterDatasetsDraw(chart, args, options) {
+    const value = options && options.x;
+    if (value == null || !chart.scales.x || !chart.chartArea) return;
+    const x = chart.scales.x.getPixelForValue(value);
+    if (x < chart.chartArea.left || x > chart.chartArea.right) return;
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.strokeStyle = "#38BDF8";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, chart.chartArea.top);
+    ctx.lineTo(x, chart.chartArea.bottom);
+    ctx.stroke();
+    ctx.restore();
+  },
+};
+
+const thresholdPlugin = {
+  id: "thresholdLines",
+  beforeDatasetsDraw(chart, args, options) {
+    const values = (options && options.values) || [];
+    if (!chart.scales.y || !chart.chartArea) return;
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.strokeStyle = "rgba(140, 160, 191, 0.4)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    values.forEach((value) => {
+      const y = chart.scales.y.getPixelForValue(value);
+      if (y < chart.chartArea.top || y > chart.chartArea.bottom) return;
+      ctx.beginPath();
+      ctx.moveTo(chart.chartArea.left, y);
+      ctx.lineTo(chart.chartArea.right, y);
+      ctx.stroke();
+    });
+    ctx.restore();
+  },
+};
+
+function setChartBoxes(visible) {
+  document.querySelectorAll(".chart-box").forEach((box) => {
+    box.hidden = !visible;
+  });
+}
+
+function destroyCharts() {
+  ["altitude", "battery"].forEach((key) => {
+    if (state.charts[key]) state.charts[key].destroy();
+    state.charts[key] = null;
+  });
+}
+
+function makeChart(canvas, data, color, unit, thresholds, segmentColor, yOptions) {
+  return new window.Chart(canvas, {
+    type: "line",
+    data: {
+      datasets: [
+        {
+          data,
+          borderColor: color,
+          backgroundColor: "transparent",
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.2,
+          segment: segmentColor ? { borderColor: segmentColor } : undefined,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      events: [],
+      parsing: false,
+      normalized: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { enabled: false },
+        playbackCursor: { x: 0 },
+        thresholdLines: { values: thresholds },
+      },
+      scales: {
+        x: {
+          type: "linear",
+          min: 0,
+          ticks: {
+            color: "#8CA0BF",
+            font: { size: 10, family: "JetBrains Mono" },
+            maxTicksLimit: 6,
+            callback: (value) => shortOffset(value),
+          },
+          grid: { color: "rgba(36, 48, 74, 0.65)" },
+          border: { color: "#24304A" },
+        },
+        y: {
+          ...yOptions,
+          ticks: {
+            color: "#8CA0BF",
+            font: { size: 10, family: "JetBrains Mono" },
+            callback: (value) => `${value} ${unit}`,
+          },
+          grid: { color: "rgba(36, 48, 74, 0.65)" },
+          border: { color: "#24304A" },
+        },
+      },
+    },
+    plugins: [playbackCursorPlugin, thresholdPlugin],
+  });
+}
+
+function renderChartsForLeg(legId) {
+  if (state.leg !== legId) return;
+  destroyCharts();
+
+  const leg = currentLeg();
+  const note = $("telemetry-note");
+  const status = $("telemetry-status");
+  const readout = $("telemetry-readout");
+  note.hidden = true;
+  note.textContent = "";
+  status.textContent = "";
+
+  if (!leg) {
+    setChartBoxes(false);
+    note.hidden = false;
+    note.textContent = "No patrol leg selected.";
+    readout.textContent = "—";
+    return;
+  }
+  if (leg.kind !== "drone") {
+    setChartBoxes(false);
+    note.hidden = false;
+    note.textContent = "No flight telemetry for CCTV legs.";
+    readout.textContent = "—";
+    return;
+  }
+
+  const rows = state.telemetryByLeg.get(legId);
+  if (rows === undefined) {
+    setChartBoxes(false);
+    if (!state.telemetryErrors.has(legId)) status.textContent = "Loading telemetry…";
+    readout.textContent = "—";
+    return;
+  }
+
+  const samples = rows.filter(
+    (row) =>
+      Number.isFinite(Number(row.video_offset)) &&
+      Number.isFinite(Number(row.altitude)) &&
+      Number.isFinite(Number(row.battery))
+  );
+
+  if (!samples.length) {
+    setChartBoxes(false);
+    note.hidden = false;
+    note.textContent = "No telemetry for this leg.";
+    readout.textContent = "—";
+    return;
+  }
+
+  if (!window.Chart) {
+    setChartBoxes(false);
+    note.hidden = false;
+    note.textContent = "Charts unavailable — Chart.js did not load.";
+    updateTelemetryReadout(samples, Number($("player").currentTime) || 0);
+    return;
+  }
+
+  setChartBoxes(true);
+  state.charts.altitude = makeChart(
+    $("altitude-chart"),
+    samples.map((row) => ({ x: Number(row.video_offset), y: Number(row.altitude) })),
+    "#38BDF8",
+    "m",
+    [30, 120],
+    null,
+    { min: 0, suggestedMax: 140 }
+  );
+  state.charts.battery = makeChart(
+    $("battery-chart"),
+    samples.map((row) => ({ x: Number(row.video_offset), y: Number(row.battery) })),
+    "#34D399",
+    "%",
+    [20],
+    (context) =>
+      context.p0.parsed.y < 20 || context.p1.parsed.y < 20 ? "#F43F5E" : "#34D399",
+    { min: 0, max: 100 }
+  );
+  $("altitude-chart").setAttribute(
+    "aria-label", `Altitude over playback time for leg ${leg.leg}`
+  );
+  $("battery-chart").setAttribute(
+    "aria-label", `Battery over playback time for leg ${leg.leg}`
+  );
+  updateTelemetryCursor(Number($("player").currentTime) || 0);
+}
+
+function updateTelemetryReadout(rows, seconds) {
+  const samples = (rows || []).filter(
+    (row) =>
+      Number.isFinite(Number(row.video_offset)) &&
+      Number.isFinite(Number(row.altitude)) &&
+      Number.isFinite(Number(row.battery))
+  );
+  if (!samples.length) {
+    $("telemetry-readout").textContent = "—";
+    return;
+  }
+  let sample = samples[0];
+  samples.forEach((row) => {
+    if (Number(row.video_offset) <= seconds + 0.05) sample = row;
+  });
+  $("telemetry-readout").textContent =
+    `Altitude ${Math.round(Number(sample.altitude))} m · Battery ${Math.round(Number(sample.battery))}%`;
+}
+
+function updateTelemetryCursor(seconds) {
+  const leg = currentLeg();
+  if (!leg || leg.kind !== "drone") return;
+  const rows = state.telemetryByLeg.get(leg.leg) || [];
+  updateTelemetryReadout(rows, seconds);
+  ["altitude", "battery"].forEach((key) => {
+    const chart = state.charts[key];
+    if (!chart) return;
+    chart.options.plugins.playbackCursor.x = seconds;
+    chart.update("none");
+  });
+}
+
+function resizeCharts() {
+  ["altitude", "battery"].forEach((key) => {
+    const chart = state.charts[key];
+    if (chart) chart.resize();
+  });
+}
+
+/* ---------- Patrol replay ---------- */
+
+function renderReplayControls() {
+  document.querySelectorAll("#replay-speed .chip").forEach((chip) => {
+    chip.setAttribute(
+      "aria-pressed", String(Number(chip.dataset.speed) === state.replay.speed)
+    );
+  });
+  $("replay-start").textContent = state.replay.active ? "Stop replay" : "Replay patrol";
+}
+
+function updateReplayStatus(text) {
+  if (text !== undefined) {
+    $("replay-status").textContent = text;
+    return;
+  }
+  if (state.replay.active) {
+    $("replay-status").textContent =
+      `Replay running · ${state.replay.speed}× · leg ${state.leg}`;
+  }
+}
+
+function setReplaySpeed(value) {
+  state.replay.speed = Number(value) || 1;
+  if (state.replay.active) $("player").playbackRate = state.replay.speed;
+  renderReplayControls();
+  focusPressed($("replay-speed"));
+  if (state.replay.active) updateReplayStatus();
+}
+
+async function ensureAlertsForAllLegs() {
+  const perLeg = await Promise.all(
+    state.legs.map(async (leg) => {
+      if (state.alertsByLeg.has(leg.leg)) return state.alertsByLeg.get(leg.leg);
+      const data = await apiGet(`${API.alerts}?leg=${encodeURIComponent(leg.leg)}`);
+      const rows = Array.isArray(data) ? data : [];
+      state.alertsByLeg.set(leg.leg, rows);
+      if (state.leg === leg.leg) renderMapChrome();
+      return rows;
+    })
+  );
+  return perLeg.flat();
+}
+
+async function startReplay() {
+  if (state.replay.preparing) return;
+  if (state.replay.active) {
+    stopReplay("Replay stopped");
+    return;
+  }
+  if (!state.legs.length) {
+    $("replay-status").textContent = "Replay needs patrol footage and alerts.";
+    return;
+  }
+  if (state.alertSource !== "real") setAlertSource("real");
+
+  $("replay-status").textContent = "Preparing replay…";
+  state.replay.preparing = true;
+  let alerts;
+  try {
+    alerts = await ensureAlertsForAllLegs();
+  } catch (error) {
+    $("replay-status").textContent = error.message;
+    return;
+  } finally {
+    state.replay.preparing = false;
+  }
+  if (!alerts.some((alert) => Number.isFinite(Number(alert.video_offset)))) {
+    $("replay-status").textContent = "Replay needs patrol footage and alerts.";
+    return;
+  }
+  if (state.alertSource !== "real") setAlertSource("real");
+
+  const first = state.legs[0];
+  state.replay.active = true;
+  state.replay.fired = new Set();
+  state.pendingAutoplay = true;
+  renderReplayControls();
+  selectLeg(first.leg, 0);
+  updateReplayStatus();
+  if (state.leg === first.leg && $("player").readyState >= 1) applyReplayPlayback();
+}
+
+function applyReplayPlayback() {
+  const player = $("player");
+  state.pendingAutoplay = false;
+  player.playbackRate = state.replay.speed;
+  const started = player.play();
+  if (started && typeof started.catch === "function") {
+    started.catch(() => {
+      if (state.replay.active) stopReplay("Replay stopped — playback was blocked.");
+    });
+  }
+}
+
+function stopReplay(message) {
+  const wasActive = state.replay.active;
+  state.replay.active = false;
+  state.replay.fired = new Set();
+  state.pendingAutoplay = false;
+  $("player").playbackRate = 1;
+  if (wasActive) {
+    $("player").pause();
+    $("replay-status").textContent = message || "Replay stopped";
+    renderReplayControls();
+  }
+  return wasActive;
+}
+
+function onVideoEnded() {
+  if (!state.replay.active) return;
+  const index = state.legs.findIndex((leg) => leg.leg === state.leg);
+  const next = state.legs[index + 1];
+  if (!next) {
+    stopReplay("Replay complete.");
+    return;
+  }
+  state.pendingAutoplay = true;
+  selectLeg(next.leg, 0);
+  updateReplayStatus();
+}
+
+function fireDueAlerts(seconds) {
+  if (!state.replay.active) return;
+  const alerts = alertsForLeg(state.leg)
+    .slice()
+    .sort(
+      (left, right) =>
+        Number(left.video_offset) - Number(right.video_offset) ||
+        String(left.id).localeCompare(String(right.id))
+    );
+  alerts.forEach((alert) => {
+    const key = String(alert.id);
+    if (state.replay.fired.has(key)) return;
+    if (Number(alert.video_offset) > seconds + 0.05) return;
+    state.replay.fired.add(key);
+    showToast(alert);
+    pulseZone(alert.zone);
+  });
+}
+
+function showToast(alert) {
+  const region = $("toast-region");
+  const severity = alert.severity || "low";
+  const toast = document.createElement("article");
+  toast.className = `toast sev-${severity}`;
+
+  const top = document.createElement("div");
+  top.className = "toast-top";
+
+  const badge = document.createElement("span");
+  badge.className = `badge sev-${severity}`;
+  badge.textContent = severityLabel(alert.severity);
+
+  const rule = document.createElement("span");
+  rule.className = "toast-rule";
+  rule.textContent = ruleLabel(alert.rule);
+
+  const dismiss = document.createElement("button");
+  dismiss.type = "button";
+  dismiss.className = "toast-dismiss";
+  dismiss.setAttribute("aria-label", "Dismiss alert toast");
+  dismiss.textContent = "×";
+  dismiss.addEventListener("click", () => toast.remove());
+
+  top.append(badge, rule, dismiss);
+
+  const message = document.createElement("p");
+  message.className = "toast-message";
+  message.textContent = alert.message || "Alert";
+
+  const meta = document.createElement("p");
+  meta.className = "toast-meta mono";
+  meta.textContent = `${clock(alert.ts)} · ${humanize(alert.zone) || "unknown zone"}`;
+
+  toast.append(top, message, meta);
+  region.append(toast);
+  while (region.children.length > 3) region.firstElementChild.remove();
+  setTimeout(() => toast.remove(), 4000);
+}
+
+function pulseZone(zone) {
+  if (!zone) return;
+  const group = mapZones().find((item) => item.dataset.zone === zone);
+  if (!group) return;
+  group.classList.remove("is-pulse");
+  void group.getBoundingClientRect();
+  group.classList.add("is-pulse");
+  setTimeout(() => group.classList.remove("is-pulse"), 1000);
+}
+
+/* ---------- Simulated-scenario feed ---------- */
+
+function renderAlertMode() {
+  $("mode-real").setAttribute("aria-pressed", String(state.alertSource === "real"));
+  $("mode-simulated").setAttribute(
+    "aria-pressed", String(state.alertSource === "simulated")
+  );
+  $("alert-filters").hidden = state.alertSource === "simulated";
+  $("alert-mode-note").hidden = state.alertSource === "real";
+}
+
+function setAlertSource(source) {
+  if (source !== "real" && source !== "simulated") return;
+  if (source === state.alertSource) return;
+  if (source === "simulated" && state.replay.active) stopReplay("Replay stopped");
+  state.alertSource = source;
+  state.alertSeverity = "";
+  renderAlertMode();
+  if (source === "real") {
+    renderAlertFilters();
+    loadAlerts();
+  } else {
+    loadScenarios();
+  }
+}
+
+async function loadScenarios() {
+  const list = $("alert-list");
+  if (Array.isArray(state.scenarios)) {
+    renderScenarioAlerts(state.scenarios);
+    return;
+  }
+  list.innerHTML = skeletonRows(3);
+  list.setAttribute("aria-busy", "true");
+  $("alert-count").textContent = "…";
+  try {
+    const data = await apiGet(API.scenarios);
+    state.scenarios = Array.isArray(data) ? data : [];
+    if (state.alertSource === "simulated") renderScenarioAlerts(state.scenarios);
+  } catch (error) {
+    if (state.alertSource === "simulated") {
+      $("alert-count").textContent = "—";
+      showError(list, error.message, loadScenarios);
+    }
+  }
+}
+
+function renderScenarioAlerts(rows) {
+  const list = $("alert-list");
+  $("alert-count").textContent =
+    `${rows.length} simulated ${plural(rows.length, "alert")}`;
+
+  if (!rows.length) {
+    showEmpty(list, "No simulated scenarios available.");
+    return;
+  }
+
+  list.innerHTML = rows
+    .map((alert) => {
+      const severityClass = `sev-${esc(alert.severity)}`;
+      return (
+        `<article class="alert-row is-simulated ${severityClass}">` +
+        '<span class="sim-thumb" aria-hidden="true">SIM</span>' +
+        '<span class="alert-body">' +
+        `<span class="alert-top"><span class="badge ${severityClass}">${esc(severityLabel(alert.severity))}</span>` +
+        '<span class="badge badge-simulated">Simulated</span>' +
+        `<span class="alert-rule">${esc(ruleLabel(alert.rule))}</span></span>` +
+        `<span class="alert-meta">${esc(humanize(alert.zone) || "unknown zone")} · <span class="mono">${esc(clock(alert.ts))}</span></span>` +
+        `<span class="alert-message">${esc(alert.message)}</span>` +
+        `<span class="alert-action"><span class="muted">Action:</span> ${esc(alert.action || "No recommended action recorded.")}</span>` +
+        "</span></article>"
+      );
+    })
+    .join("");
+  list.setAttribute("aria-busy", "false");
+}
+
+function initAlertMode() {
+  $("mode-real").addEventListener("click", () => {
+    setAlertSource("real");
+    focusPressed($("alert-mode"));
+  });
+  $("mode-simulated").addEventListener("click", () => {
+    setAlertSource("simulated");
+    focusPressed($("alert-mode"));
+  });
+  renderAlertMode();
+}
+
 /* ---------- Init ---------- */
 
 function init() {
   const player = $("player");
   player.addEventListener("timeupdate", onTimeUpdate);
   player.addEventListener("loadedmetadata", onLoadedMetadata);
+  player.addEventListener("ended", onVideoEnded);
   player.addEventListener("error", () => {
     const leg = currentLeg();
+    if (state.replay.active) stopReplay("Replay stopped — video unavailable.");
     if (leg) showPlayerStatus(`Video unavailable — ${leg.video_file}`, () => loadLegVideo(leg));
+  });
+
+  $("replay-start").addEventListener("click", startReplay);
+  document.querySelectorAll("#replay-speed .chip").forEach((chip) => {
+    chip.addEventListener("click", () => setReplaySpeed(chip.dataset.speed));
   });
 
   $("timeline").addEventListener("click", (event) => {
@@ -1057,6 +1839,9 @@ function init() {
     sendQuestion($("chat-input").value);
   });
 
+  initViewTabs();
+  initAlertMode();
+  renderReplayControls();
   renderAlertFilters();
   renderSearchLegs();
   renderSearchChips();
