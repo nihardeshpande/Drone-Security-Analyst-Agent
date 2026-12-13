@@ -341,6 +341,32 @@ def test_answer_no_key_is_extractive(conn, monkeypatch):
     assert all(source["url"].startswith("/") for source in result["sources"])
 
 
+def test_clip_overview_covers_every_leg(conn, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    result = assistant.answer(conn, "Describe the clips.", allow_llm=False)
+    assert result["mode"] == "extractive"
+    for leg in ("Leg A", "Leg B", "Leg C"):
+        assert leg in result["answer"]
+
+
+def test_alert_handling_uses_playbook_steps(conn, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    result = assistant.answer(
+        conn, "What should we do for an after-hours person?", allow_llm=False
+    )
+    answer = result["answer"].lower()
+    assert "challenge the person" in answer
+    assert "dispatch the site guard" in answer
+
+
+def test_handling_critical_alert_includes_recommended_action(conn, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    result = assistant.answer(
+        conn, "How should a guard handle a critical alert?", allow_llm=False
+    )
+    assert "recommended action" in result["answer"].lower()
+
+
 def test_answer_generated_with_valid_citations(conn, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-secret-key")
     monkeypatch.setattr(llm, "generate", lambda *a, **k: "One critical alert [S1].")
