@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS telemetry (
     lon REAL,
     altitude REAL,
     battery REAL,
+    speed REAL,
     zone TEXT NOT NULL,
     UNIQUE (leg, ts)
 );
@@ -150,6 +151,7 @@ ALERT_COLUMNS = {
 EVENT_COLUMNS = {
     "kind": "TEXT NOT NULL DEFAULT 'first_seen' CHECK (kind IN ('first_seen','left'))",
 }
+TELEMETRY_COLUMNS = {"speed": "REAL"}
 VLM_CACHE_COLUMNS = {
     "raw_caption": "TEXT",
     "objects_json": "TEXT",
@@ -167,5 +169,6 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
     _add_missing_columns(conn, "alerts", ALERT_COLUMNS)
     _add_missing_columns(conn, "events", EVENT_COLUMNS)
+    _add_missing_columns(conn, "telemetry", TELEMETRY_COLUMNS)
     _add_missing_columns(conn, "vlm_cache", VLM_CACHE_COLUMNS)
     conn.commit()

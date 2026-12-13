@@ -6,17 +6,22 @@ Usage: python -m scripts.gen_telemetry [--leg A|B|C] [--data-dir DIR] [--force]
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
-from app.config import DATA_DIR, LEGS, TELEMETRY
+from app.config import DATA_DIR, LEGS, SITE_SPAN_M, TELEMETRY
 from app.db import connect, init_db
 
 FRAME_QUERY = "SELECT id, ts, video_offset FROM frames WHERE leg = ? ORDER BY video_offset"
 
+# Telemetry is sampled at ~1 Hz: only whole-second frame offsets are used.
+WHOLE_SECOND_TOLERANCE = 0.01
+SAMPLE_INTERVAL_S = 1.0
+
 INSERT_SQL = """
-INSERT INTO telemetry (leg, ts, x, y, lat, lon, altitude, battery, zone)
-VALUES (:leg, :ts, :x, :y, :lat, :lon, :altitude, :battery, :zone)
+INSERT INTO telemetry (leg, ts, x, y, lat, lon, altitude, battery, speed, zone)
+VALUES (:leg, :ts, :x, :y, :lat, :lon, :altitude, :battery, :speed, :zone)
 ON CONFLICT(leg, ts) DO UPDATE SET
     x = excluded.x,
     y = excluded.y,
@@ -24,6 +29,7 @@ ON CONFLICT(leg, ts) DO UPDATE SET
     lon = excluded.lon,
     altitude = excluded.altitude,
     battery = excluded.battery,
+    speed = excluded.speed,
     zone = excluded.zone
 """
 
@@ -65,25 +71,50 @@ def interp_path(waypoints, t, key="path"):
     return interp(xs, t, key), interp(ys, t, key)
 
 
+def speed_at(scenario, t):
+    """Derived speed (m/s) from the path: chord over the previous second.
+
+    The first sample uses the first path segment's rate so every row has a
+    deterministic speed without a second interpolation pass.
+    """
+    path = scenario["path"]
+    if len(path) < 2:
+        return 0.0
+    if t <= 0.0:
+        (t0, x0, y0), (t1, x1, y1) = path[0], path[1]
+        return math.hypot(x1 - x0, y1 - y0) * SITE_SPAN_M / (t1 - t0)
+    previous = max(0.0, t - SAMPLE_INTERVAL_S)
+    x0, y0 = interp_path(path, previous)
+    x1, y1 = interp_path(path, t)
+    return math.hypot(x1 - x0, y1 - y0) * SITE_SPAN_M / (t - previous)
+
+
 def build_row(leg_id, ts, video_offset):
     """Pure mapping from (leg scenario, frame ts/offset) to one telemetry row."""
     leg = LEGS[leg_id]
     scenario = TELEMETRY[leg_id]
-    row = {"leg": leg_id, "ts": ts, "lat": None, "lon": None, "zone": leg["zone"]}
-    if leg["kind"] == "drone":
-        key = f"TELEMETRY[{leg_id}]"
-        x, y = interp_path(scenario["path"], video_offset, f"{key}['path']")
-        row.update(
-            x=round(x, 3),
-            y=round(y, 3),
-            altitude=round(interp(scenario["altitude"], video_offset, f"{key}['altitude']"), 3),
-            battery=round(interp(scenario["battery"], video_offset, f"{key}['battery']"), 3),
-        )
-    else:
-        row["x"], row["y"] = scenario["camera_pos"]
-        row["altitude"] = None
-        row["battery"] = None
-    return row
+    key = f"TELEMETRY[{leg_id}]"
+    x, y = interp_path(scenario["path"], video_offset, f"{key}['path']")
+    return {
+        "leg": leg_id,
+        "ts": ts,
+        "lat": None,
+        "lon": None,
+        "zone": leg["zone"],
+        "x": round(x, 3),
+        "y": round(y, 3),
+        "altitude": round(
+            interp(scenario["altitude"], video_offset, f"{key}['altitude']"), 3
+        ),
+        "battery": round(
+            interp(scenario["battery"], video_offset, f"{key}['battery']"), 3
+        ),
+        "speed": round(speed_at(scenario, video_offset), 3),
+    }
+
+
+def is_whole_second(offset):
+    return abs(offset - round(offset)) <= WHOLE_SECOND_TOLERANCE
 
 
 def run_leg(conn, leg_id, force=False):
@@ -91,20 +122,41 @@ def run_leg(conn, leg_id, force=False):
     if not frame_rows:
         raise TelemetryError("no frames rows — run scripts.ingest_frames first")
 
+    sample_rows = [
+        frame for frame in frame_rows if is_whole_second(frame["video_offset"])
+    ]
+    if not sample_rows:
+        raise TelemetryError("no whole-second frames — check the ingest fps")
+
     rows = [
         build_row(leg_id, frame["ts"], frame["video_offset"])
-        for frame in frame_rows
+        for frame in sample_rows
     ]
+    keep = {row["ts"] for row in rows}
     with conn:
         if force:
             conn.execute("DELETE FROM telemetry WHERE leg = ?", (leg_id,))
         conn.executemany(INSERT_SQL, rows)
+        stale = [
+            row["ts"]
+            for row in conn.execute(
+                "SELECT ts FROM telemetry WHERE leg = ?", (leg_id,)
+            )
+            if row["ts"] not in keep
+        ]
+        if stale:
+            conn.executemany(
+                "DELETE FROM telemetry WHERE leg = ? AND ts = ?",
+                [(leg_id, ts) for ts in stale],
+            )
 
     written = conn.execute(
         "SELECT COUNT(*) FROM telemetry WHERE leg = ?", (leg_id,)
     ).fetchone()[0]
-    if written != len(frame_rows):
-        raise TelemetryError(f"row count mismatch: expected {len(frame_rows)}, wrote {written}")
+    if written != len(sample_rows):
+        raise TelemetryError(
+            f"row count mismatch: expected {len(sample_rows)}, wrote {written}"
+        )
     return written
 
 
