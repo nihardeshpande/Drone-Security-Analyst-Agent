@@ -13,7 +13,7 @@ def telemetry(leg: str | None = None, conn=Depends(get_conn)):
     params = [leg] if leg else []
     rows = conn.execute(
         "SELECT t.leg, t.ts, f.video_offset, t.x, t.y, t.lat, t.lon, "
-        "t.altitude, t.battery, t.zone FROM telemetry t "
+        "t.altitude, t.battery, t.speed, t.zone FROM telemetry t "
         "LEFT JOIN frames f ON f.leg = t.leg AND f.ts = t.ts"
         f"{where} ORDER BY t.leg, t.ts",
         params,

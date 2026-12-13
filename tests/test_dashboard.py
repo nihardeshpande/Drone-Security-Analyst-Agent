@@ -15,14 +15,18 @@ client = TestClient(app)
 
 PANEL_IDS = {
     "/": ("summary-text", "kpi-grid", "latest-alert-list"),
-    "/video": ("player", "timeline", "caption-objects", "site-map", "altitude-chart"),
+    "/video": ("player", "timeline", "caption-objects", "altitude-chart", "battery-chart"),
     "/alerts": ("alert-list", "alert-filters"),
     "/events": ("event-list",),
     "/search": ("search-results",),
     "/entities": ("entity-grid",),
     "/assistant": ("chat-form",),
     "/experiments": ("experiments-fps",),
-    "/telemetry": ("telemetry-placeholder",),
+    "/telemetry": (
+        "telemetry-page", "telemetry-legs", "telemetry-summary",
+        "telemetry-altitude-chart", "telemetry-battery-chart",
+        "telemetry-speed-chart", "telemetry-status", "telemetry-note",
+    ),
     "/reports": ("reports-placeholder",),
     "/how-it-works": ("pipeline-diagram",),
 }
@@ -46,7 +50,8 @@ API_PATHS = (
 STATE_COPY = (
     "Loading", "No alerts", "No events", "No frames match", "No entities",
     "Video unavailable", "Retry", "Thinking", "Captions load",
-    "No flight telemetry", "Charts unavailable", "Replay stopped",
+    "No telemetry samples", "No telemetry rows", "Charts unavailable",
+    "Chart unavailable", "Telemetry unavailable", "Replay stopped",
     "Replay complete", "No simulated scenarios",
     "Loading experiment results", "No experiment results yet",
     "Results unavailable",
@@ -132,8 +137,8 @@ def test_assets_served():
     assert "--critical" in css.text
 
     for script in (
-        "js/core.js", "js/overview.js", "js/video.js", "js/alerts.js",
-        "js/events.js", "js/search.js", "js/entities.js",
+        "js/core.js", "js/overview.js", "js/video.js", "js/telemetry.js",
+        "js/alerts.js", "js/events.js", "js/search.js", "js/entities.js",
         "js/assistant.js", "js/experiments.js",
     ):
         response = client.get(f"/static/{script}")
@@ -155,7 +160,7 @@ def test_no_cdn_scripts():
         sources = script_sources(body)
         allowed = {"/static/js/core.js"}
         allowed.update(f"/static/{script}" for script in page["scripts"])
-        if page["key"] == "video":
+        if page["key"] in ("video", "telemetry"):
             allowed.add("/static/vendor/chart.umd.min.js")
         assert set(sources) <= allowed, (page["path"], sources)
         assert "cdn.tailwindcss.com" not in body
@@ -164,22 +169,13 @@ def test_no_cdn_scripts():
 
 
 def test_script_order():
-    sources = script_sources(rendered("/video"))
-    assert sources == [
-        "/static/vendor/chart.umd.min.js",
-        "/static/js/core.js",
-        "/static/js/video.js",
-    ]
-
     for page in PAGES:
-        if page["key"] == "video":
-            continue
-        sources = script_sources(rendered(page["path"]))
-        assert sources[0] == "/static/js/core.js"
         expected = ["/static/js/core.js"] + [
             f"/static/{script}" for script in page["scripts"]
         ]
-        assert sources == expected
+        if page["key"] in ("video", "telemetry"):
+            expected = ["/static/vendor/chart.umd.min.js"] + expected
+        assert script_sources(rendered(page["path"])) == expected, page["path"]
 
 
 def test_shared_helpers_and_no_duplication():
@@ -265,6 +261,11 @@ def test_deep_link_contract():
     assert 'params.get("leg")' in video
     assert 'params.get("t")' in video
 
+    telemetry = read_js("telemetry.js")
+    assert 'params.get("leg")' in telemetry
+    assert "updateParams" in telemetry
+    assert "videoLink" in telemetry
+
     for path in JS.glob("*.js"):
         if path.name == "video.js":
             continue
@@ -283,16 +284,48 @@ def test_states_preserved():
 
 
 def test_placeholders_do_not_fetch():
-    for path, copy in (
-        ("/telemetry", "/video"),
-        ("/reports", "/alerts"),
+    body = rendered("/reports")
+    assert "Placeholder" in body
+    assert "static-lede" in body
+    assert script_sources(body) == ["/static/js/core.js"]
+    assert 'href="/alerts"' in body
+
+
+def test_patrol_map_removed():
+    video = rendered("/video")
+    for token in (
+        "map-panel", "site-map", "map-readout", "map-status", "map-legend",
+        "telemetry-path", "drone-marker", "camera-marker",
     ):
-        body = rendered(path)
-        assert "Placeholder" in body
-        assert "static-lede" in body
-        sources = script_sources(body)
-        assert sources == ["/static/js/core.js"]
-        assert f'href="{copy}"' in body
+        assert token not in video, f"/video still contains {token}"
+
+    source = read_js("video.js")
+    for token in (
+        "renderMapChrome", "renderMapTelemetry", "mapZones", "pulseZone",
+        "showMapError", "site-map", "map-readout", "map-status",
+    ):
+        assert token not in source, f"video.js still contains {token}"
+
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    for token in (
+        ".map-panel", ".map-stage", "#site-map", "#telemetry-path",
+        "#drone-marker", "#camera-marker", ".map-legend", ".zone.is-pulse",
+    ):
+        assert token not in css, f"styles.css still contains {token}"
+
+
+def test_telemetry_page_contract():
+    page = rendered("/telemetry")
+    assert "Placeholder" not in page
+    assert 'id="telemetry-video-link"' in page
+    assert 'role="img"' in page
+    source = read_js("telemetry.js")
+    for token in (
+        "chart-marker", "sample-table", "battery_low", "altitude_out_of_band",
+        "getPixelForValue", "showTable", "renderMarkers", "events: [\"click\"]",
+        "No telemetry rows", "Chart unavailable",
+    ):
+        assert token in source, f"telemetry.js missing {token}"
 
 
 def test_no_api_or_media_shadowing():

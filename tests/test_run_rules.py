@@ -263,6 +263,26 @@ def test_missing_key(tmp_path, monkeypatch, capsys):
     conn.close()
 
 
+def test_cctv_hover_does_not_fire_flight_rules(tmp_path):
+    conn = _connect(tmp_path)
+    _leg_b(conn)
+    assert _run(tmp_path, writer=FakeWriter()) == 0
+
+    alerts = _rows(conn, "alerts")
+    assert alerts
+    assert all(
+        row["rule"] not in ("battery_low", "altitude_out_of_band")
+        for row in alerts
+    )
+    low, high, battery = conn.execute(
+        "SELECT MIN(altitude), MAX(altitude), MIN(battery) "
+        "FROM telemetry WHERE leg = 'B'"
+    ).fetchone()
+    assert 10.0 <= low and high <= 12.0
+    assert battery > 20.0
+    conn.close()
+
+
 def test_no_entities(tmp_path, capsys):
     assert _run(tmp_path) == 1
     assert "scripts.build_entities" in capsys.readouterr().err

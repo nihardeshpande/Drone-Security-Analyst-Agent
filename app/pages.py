@@ -24,7 +24,7 @@ PAGES = (
         "path": "/video",
         "label": "Video",
         "title": "Patrol footage · Drone Security Analyst",
-        "description": "Patrol player with alert timeline, synced captions, replay, site map and flight telemetry.",
+        "description": "Patrol player with alert timeline, synced captions, replay and flight telemetry.",
         "fragment": "video.html",
         "scripts": ("js/video.js",),
     },
@@ -69,9 +69,9 @@ PAGES = (
         "path": "/telemetry",
         "label": "Telemetry",
         "title": "Telemetry · Drone Security Analyst",
-        "description": "Telemetry overview placeholder; playback-synced charts live on the video page.",
+        "description": "Altitude, battery and speed charts per patrol leg with alert markers and links to the footage.",
         "fragment": "telemetry.html",
-        "scripts": (),
+        "scripts": ("js/telemetry.js",),
     },
     {
         "key": "assistant",
@@ -126,9 +126,12 @@ def _nav(active_key):
     return "\n".join(links)
 
 
+CHART_PAGES = frozenset({"video", "telemetry"})
+
+
 def _scripts(page):
     files = []
-    if page["key"] == "video":
+    if page["key"] in CHART_PAGES:
         files.append("vendor/chart.umd.min.js")
     files.append("js/core.js")
     files.extend(page["scripts"])

@@ -1,11 +1,45 @@
-<section class="panel static-panel" id="telemetry-placeholder" aria-labelledby="telemetry-page-title">
-  <div class="panel-head">
-    <div>
-      <p class="eyebrow">Flight</p>
-      <h2 id="telemetry-page-title">Telemetry</h2>
+<div class="layout">
+  <section class="panel telemetry-panel telemetry-page" id="telemetry-page" aria-labelledby="telemetry-page-title">
+    <div class="panel-head">
+      <div>
+        <p class="eyebrow">Flight</p>
+        <h2 id="telemetry-page-title">Telemetry</h2>
+      </div>
+      <div class="leg-tabs" id="telemetry-legs" role="group" aria-label="Patrol leg">
+        <span class="muted small">Loading legs…</span>
+      </div>
     </div>
-    <span class="count-pill">Placeholder</span>
-  </div>
-  <p class="static-lede">A dedicated telemetry page is not part of this build. The playback-synced altitude and battery charts live on the video page, where they follow the player and replay.</p>
-  <p class="placeholder-links"><a class="btn" href="/video">Open patrol footage</a></p>
-</section>
+
+    <p class="telemetry-summary mono" id="telemetry-summary">—</p>
+
+    <div class="chart-stack">
+      <div class="chart-box">
+        <p class="chart-label">Altitude · m</p>
+        <div class="chart-plot">
+          <canvas id="telemetry-altitude-chart" role="img" aria-label="Altitude over the patrol leg"></canvas>
+          <div class="chart-markers" id="telemetry-altitude-markers"></div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <p class="chart-label">Battery · %</p>
+        <div class="chart-plot">
+          <canvas id="telemetry-battery-chart" role="img" aria-label="Battery over the patrol leg"></canvas>
+          <div class="chart-markers" id="telemetry-battery-markers"></div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <p class="chart-label">Speed · m/s</p>
+        <div class="chart-plot">
+          <canvas id="telemetry-speed-chart" role="img" aria-label="Speed over the patrol leg"></canvas>
+          <div class="chart-markers" id="telemetry-speed-markers"></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="telemetry-note" id="telemetry-note" hidden></p>
+    <p class="telemetry-status" id="telemetry-status" role="status"></p>
+    <p class="chart-links">
+      <a class="btn btn-ghost" id="telemetry-video-link" href="/video">Open this leg in the video</a>
+    </p>
+  </section>
+</div>

@@ -1,6 +1,6 @@
 "use strict";
 
-/* Patrol footage: player, timeline, captions, replay, map and telemetry.
+/* Patrol footage: player, timeline, captions, replay and telemetry.
    Deep links: /video?leg=B&t=12.5 accepts A|B|C, legA.. and leg1.. aliases. */
 
 (function () {
@@ -25,8 +25,6 @@
     pendingAutoplay: false,
     pendingSeek: null,
   };
-
-  const SEVERITY_RANK = { critical: 4, high: 3, medium: 2, low: 1 };
 
   function currentLeg() {
     return state.legs.find((leg) => leg.leg === state.leg) || null;
@@ -111,8 +109,6 @@
       loadCaptionsForLeg(legId);
       if (offset != null) loadCaptionPreview(legId, Number(offset));
       loadTelemetryForLeg(legId);
-      renderMapChrome();
-      renderMapTelemetry(0);
       renderChartsForLeg(legId);
       if (state.replay.active) updateReplayStatus();
     } else if (offset != null) {
@@ -177,7 +173,6 @@
     $("timeline-playhead").style.left = `${ratio * 100}%`;
     $("timeline-now").textContent = DSA.offsetLabel(seconds);
     updateCaption(seconds, immediate === true);
-    renderMapTelemetry(seconds);
     updateTelemetryCursor(seconds);
     fireDueAlerts(seconds);
   }
@@ -226,20 +221,14 @@
   async function loadTimelineForLeg(legId) {
     const cached = state.alertsByLeg.get(legId);
     if (cached) {
-      if (state.leg === legId) {
-        renderTimeline(cached);
-        renderMapChrome();
-      }
+      if (state.leg === legId) renderTimeline(cached);
       return;
     }
     try {
       const data = await DSA.apiGet(`${DSA.API.alerts}?leg=${encodeURIComponent(legId)}`);
       const rows = Array.isArray(data) ? data : [];
       state.alertsByLeg.set(legId, rows);
-      if (state.leg === legId) {
-        renderTimeline(rows);
-        renderMapChrome();
-      }
+      if (state.leg === legId) renderTimeline(rows);
     } catch (error) {
       if (state.leg === legId) showTimelineError(error.message, () => loadTimelineForLeg(legId));
     }
@@ -430,123 +419,10 @@
     resetCaption();
   }
 
-  /* ---------- Patrol map ---------- */
-
-  function severityRank(severity) {
-    return SEVERITY_RANK[severity] || 0;
-  }
-
-  function highestSeverity(rows) {
-    return rows.reduce(
-      (best, row) => (severityRank(row.severity) > severityRank(best) ? row.severity : best),
-      ""
-    );
-  }
-
-  function mapZones() {
-    return Array.from(document.querySelectorAll("#site-map .zone[data-zone]"));
-  }
-
   function alertsForLeg(legId) {
     return (state.alertsByLeg.get(legId) || []).filter((alert) =>
       Number.isFinite(Number(alert.video_offset))
     );
-  }
-
-  function renderMapChrome() {
-    const leg = currentLeg();
-    const alerts = alertsForLeg(state.leg);
-    const byZone = new Map();
-    alerts.forEach((alert) => {
-      const entry = byZone.get(alert.zone) || { count: 0, severity: "" };
-      entry.count += 1;
-      if (severityRank(alert.severity) > severityRank(entry.severity)) {
-        entry.severity = alert.severity;
-      }
-      byZone.set(alert.zone, entry);
-    });
-
-    mapZones().forEach((group) => {
-      const zone = group.dataset.zone;
-      group.classList.remove(
-        "is-active", "is-alert-critical", "is-alert-high", "is-alert-medium", "is-alert-low"
-      );
-      if (leg && leg.zone === zone) group.classList.add("is-active");
-      const info = byZone.get(zone);
-      if (info) group.classList.add(`is-alert-${info.severity}`);
-      const title = group.querySelector("title");
-      if (title) {
-        title.textContent = info
-          ? `${DSA.humanize(zone)} · ${info.count} ${DSA.plural(info.count, "alert")} · highest ${info.severity}`
-          : `${DSA.humanize(zone)} · no alerts`;
-      }
-    });
-
-    const readout = $("map-readout");
-    const telemetry = state.telemetryByLeg.get(state.leg);
-    if (!leg) {
-      readout.textContent = "No patrol leg selected.";
-    } else if (telemetry !== undefined && !telemetry.length) {
-      readout.textContent = "No telemetry for this leg.";
-    } else if (!alerts.length) {
-      readout.textContent = `Leg ${leg.leg} · ${DSA.humanize(leg.zone)} · No alerts on this leg.`;
-    } else {
-      readout.textContent =
-        `Leg ${leg.leg} · ${DSA.humanize(leg.zone)} · ${alerts.length} ${DSA.plural(alerts.length, "alert")} ` +
-        `· highest ${highestSeverity(alerts)}`;
-    }
-  }
-
-  function renderMapTelemetry(seconds) {
-    const leg = currentLeg();
-    const path = $("telemetry-path");
-    const drone = $("drone-marker");
-    const camera = $("camera-marker");
-    const rows = (state.telemetryByLeg.get(state.leg) || []).filter(
-      (row) => Number.isFinite(Number(row.x)) && Number.isFinite(Number(row.y))
-    );
-
-    if (!leg || !rows.length) {
-      path.setAttribute("points", "");
-      drone.setAttribute("hidden", "");
-      camera.setAttribute("hidden", "");
-      return;
-    }
-
-    if (leg.kind === "drone") {
-      camera.setAttribute("hidden", "");
-      drone.removeAttribute("hidden");
-      path.setAttribute(
-        "points",
-        rows.map((row) => `${Number(row.x) * 100},${Number(row.y) * 100}`).join(" ")
-      );
-      const samples = rows.filter((row) => Number.isFinite(Number(row.video_offset)));
-      let sample = samples[0] || rows[0];
-      samples.forEach((row) => {
-        if (Number(row.video_offset) <= seconds + 0.05) sample = row;
-      });
-      drone.setAttribute(
-        "transform",
-        `translate(${Number(sample.x) * 100} ${Number(sample.y) * 100})`
-      );
-    } else {
-      drone.setAttribute("hidden", "");
-      path.setAttribute("points", "");
-      camera.removeAttribute("hidden");
-      const sample = rows[0];
-      camera.setAttribute(
-        "transform",
-        `translate(${Number(sample.x) * 100} ${Number(sample.y) * 100})`
-      );
-    }
-  }
-
-  function showMapError(message, retry) {
-    const status = $("map-status");
-    status.hidden = false;
-    status.innerHTML = `<span>${DSA.esc(message)}</span> <button type="button" class="btn-link">Retry</button>`;
-    const button = status.querySelector("button");
-    if (button) button.addEventListener("click", retry);
   }
 
   function showTelemetryError(message, retry) {
@@ -559,39 +435,27 @@
   async function loadTelemetryForLeg(legId) {
     const render = () => {
       const seconds = Number($("player").currentTime) || 0;
-      renderMapChrome();
-      renderMapTelemetry(seconds);
       renderChartsForLeg(legId);
       updateTelemetryCursor(seconds);
     };
 
     if (state.telemetryByLeg.has(legId)) {
-      if (state.leg === legId) {
-        $("map-status").hidden = true;
-        render();
-      }
+      if (state.leg === legId) render();
       return;
     }
 
     state.telemetryErrors.delete(legId);
     if (state.leg === legId) {
-      $("map-status").hidden = false;
-      $("map-status").textContent = "Loading telemetry…";
       $("telemetry-status").textContent = "Loading telemetry…";
     }
 
     try {
       const data = await DSA.apiGet(`${DSA.API.telemetry}?leg=${encodeURIComponent(legId)}`);
       state.telemetryByLeg.set(legId, Array.isArray(data) ? data : []);
-      if (state.leg === legId) {
-        $("map-status").hidden = true;
-        $("map-status").textContent = "";
-        render();
-      }
+      if (state.leg === legId) render();
     } catch (error) {
       state.telemetryErrors.set(legId, error.message);
       if (state.leg === legId) {
-        showMapError(error.message, () => loadTelemetryForLeg(legId));
         showTelemetryError(error.message, () => loadTelemetryForLeg(legId));
         $("telemetry-note").hidden = false;
         $("telemetry-note").textContent = "Telemetry unavailable.";
@@ -657,7 +521,7 @@
     });
   }
 
-  function makeChart(canvas, data, color, unit, thresholds, segmentColor, yOptions) {
+  function makeChart(canvas, data, color, unit, thresholds, segmentColor, yOptions, xMax) {
     return new window.Chart(canvas, {
       type: "line",
       data: {
@@ -690,6 +554,7 @@
           x: {
             type: "linear",
             min: 0,
+            max: xMax,
             ticks: {
               color: "#8CA0BF",
               font: { size: 10, family: "JetBrains Mono" },
@@ -734,13 +599,6 @@
       readout.textContent = "—";
       return;
     }
-    if (leg.kind !== "drone") {
-      setChartBoxes(false);
-      note.hidden = false;
-      note.textContent = "No flight telemetry for CCTV legs.";
-      readout.textContent = "—";
-      return;
-    }
 
     const rows = state.telemetryByLeg.get(legId);
     if (rows === undefined) {
@@ -760,7 +618,7 @@
     if (!samples.length) {
       setChartBoxes(false);
       note.hidden = false;
-      note.textContent = "No telemetry for this leg.";
+      note.textContent = "No telemetry samples for this leg.";
       readout.textContent = "—";
       return;
     }
@@ -774,6 +632,8 @@
     }
 
     setChartBoxes(true);
+    const duration = Number(leg.duration_sec) || samples[samples.length - 1].video_offset;
+    const maxAltitude = Math.max(...samples.map((row) => Number(row.altitude)));
     state.charts.altitude = makeChart(
       $("altitude-chart"),
       samples.map((row) => ({ x: Number(row.video_offset), y: Number(row.altitude) })),
@@ -781,7 +641,8 @@
       "m",
       [30, 120],
       null,
-      { min: 0, suggestedMax: 140 }
+      { min: 0, suggestedMax: Math.max(Math.ceil(maxAltitude * 1.25), 20) },
+      duration
     );
     state.charts.battery = makeChart(
       $("battery-chart"),
@@ -791,7 +652,8 @@
       [20],
       (context) =>
         context.p0.parsed.y < 20 || context.p1.parsed.y < 20 ? "#F43F5E" : "#34D399",
-      { min: 0, max: 100 }
+      { min: 0, max: 100 },
+      duration
     );
     $("altitude-chart").setAttribute(
       "aria-label", `Altitude over playback time for leg ${leg.leg}`
@@ -823,7 +685,7 @@
 
   function updateTelemetryCursor(seconds) {
     const leg = currentLeg();
-    if (!leg || leg.kind !== "drone") return;
+    if (!leg) return;
     const rows = state.telemetryByLeg.get(leg.leg) || [];
     updateTelemetryReadout(rows, seconds);
     ["altitude", "battery"].forEach((key) => {
@@ -871,7 +733,6 @@
         const data = await DSA.apiGet(`${DSA.API.alerts}?leg=${encodeURIComponent(leg.leg)}`);
         const rows = Array.isArray(data) ? data : [];
         state.alertsByLeg.set(leg.leg, rows);
-        if (state.leg === leg.leg) renderMapChrome();
         return rows;
       })
     );
@@ -969,7 +830,6 @@
       if (Number(alert.video_offset) > seconds + 0.05) return;
       state.replay.fired.add(key);
       showToast(alert);
-      pulseZone(alert.zone);
     });
   }
 
@@ -1011,16 +871,6 @@
     region.append(toast);
     while (region.children.length > 3) region.firstElementChild.remove();
     setTimeout(() => toast.remove(), 4000);
-  }
-
-  function pulseZone(zone) {
-    if (!zone) return;
-    const group = mapZones().find((item) => item.dataset.zone === zone);
-    if (!group) return;
-    group.classList.remove("is-pulse");
-    void group.getBoundingClientRect();
-    group.classList.add("is-pulse");
-    setTimeout(() => group.classList.remove("is-pulse"), 1000);
   }
 
   /* ---------- Init ---------- */

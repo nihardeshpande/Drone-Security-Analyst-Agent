@@ -18,7 +18,7 @@ deployed app only reads it.
 
 | Path | Contents |
 |---|---|
-| `data/droneops.db` | SQLite database: 106 frames, 550 detections, 106 telemetry rows, 22 entities / 206 sightings, 14 alerts, 22 events, 2 cached Q&A answers, FTS5 index |
+| `data/droneops.db` | SQLite database: 106 frames, 550 detections, 54 telemetry rows, 22 entities / 206 sightings, 14 alerts, 22 events, 2 cached Q&A answers, FTS5 index |
 | `data/videos/legA_perimeter_street.mp4` | 5,289,259 bytes |
 | `data/videos/legB_basement_exit.mp4` | 3,223,460 bytes |
 | `data/videos/legC_main_gate.mp4` | 2,522,796 bytes |

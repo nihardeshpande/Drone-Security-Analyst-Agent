@@ -49,7 +49,7 @@ EVENT_KEYS = {
 }
 TELEMETRY_KEYS = {
     "leg", "ts", "video_offset", "x", "y", "lat", "lon", "altitude",
-    "battery", "zone",
+    "battery", "speed", "zone",
 }
 
 
@@ -79,13 +79,15 @@ def _add_detection(conn, frame_id, kind, label, color):
 def _add_telemetry(conn, frame):
     drone = frame["leg"] == "A"
     conn.execute(
-        "INSERT INTO telemetry (leg, ts, x, y, lat, lon, altitude, battery, zone) "
-        "VALUES (?, ?, 0.5, 0.5, NULL, NULL, ?, ?, ?)",
+        "INSERT INTO telemetry "
+        "(leg, ts, x, y, lat, lon, altitude, battery, speed, zone) "
+        "VALUES (?, ?, 0.5, 0.5, NULL, NULL, ?, ?, ?, ?)",
         (
             frame["leg"],
             frame["ts"],
-            45.0 if drone else None,
-            95.0 - frame["video_offset"] * 10 if drone else None,
+            45.0 if drone else 11.0 + frame["video_offset"],
+            95.0 - frame["video_offset"] * 10 if drone else 96.0 - frame["video_offset"],
+            4.5 if drone else 0.2,
             LEGS[frame["leg"]]["zone"],
         ),
     )
@@ -377,13 +379,15 @@ def test_telemetry(client):
     assert [row["video_offset"] for row in rows] == [0.0, 0.5, 1.0]
     assert rows[0]["altitude"] == 45.0
     assert rows[0]["battery"] == 95.0
+    assert rows[0]["speed"] == 4.5
 
     all_rows = client.get("/api/telemetry").json()
     assert len(all_rows) == 6
     assert all_rows[0]["leg"] == "A"
-    basement = next(row for row in all_rows if row["leg"] == "B")
-    assert basement["battery"] is None
-    assert basement["altitude"] is None
+    for row in all_rows:
+        assert row["altitude"] is not None
+        assert row["battery"] is not None
+        assert row["speed"] is not None
     assert client.get("/api/telemetry?leg=Z").json() == []
 
 
