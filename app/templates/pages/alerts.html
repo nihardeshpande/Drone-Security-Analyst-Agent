@@ -1,0 +1,21 @@
+<section class="panel alerts-panel" id="alert-feed" aria-labelledby="alerts-title">
+  <div class="panel-head">
+    <div>
+      <p class="eyebrow">Triage</p>
+      <h2 id="alerts-title">Alert feed</h2>
+    </div>
+    <span class="count-pill" id="alert-count">—</span>
+  </div>
+  <div class="chip-row mode-switch" id="alert-mode" role="group" aria-label="Alert source">
+    <button type="button" class="chip" id="mode-real" data-mode="real" aria-pressed="true">Real footage</button>
+    <button type="button" class="chip" id="mode-simulated" data-mode="simulated" aria-pressed="false">Simulated scenario</button>
+  </div>
+  <p class="mode-note" id="alert-mode-note" hidden>Scripted rule-engine cases. No footage to seek.</p>
+  <div class="chip-row" id="alert-filters" role="group" aria-label="Filter alerts by severity"></div>
+  <div class="chip-row" id="alert-zone-filters" role="group" aria-label="Filter alerts by zone"></div>
+  <div class="alert-list" id="alert-list" aria-busy="true">
+    <div class="skeleton skeleton-row"></div>
+    <div class="skeleton skeleton-row"></div>
+    <div class="skeleton skeleton-row"></div>
+  </div>
+</section>

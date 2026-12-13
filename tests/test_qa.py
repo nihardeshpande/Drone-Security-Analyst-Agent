@@ -402,7 +402,7 @@ def test_no_phraser_without_key():
 
 def test_dashboard_suggestions_match_config():
     source = (
-        Path(__file__).resolve().parent.parent / "app" / "static" / "app.js"
+        Path(__file__).resolve().parent.parent / "app" / "static" / "js" / "core.js"
     ).read_text(encoding="utf-8")
     for question in QA["suggested_questions"]:
         assert question in source
