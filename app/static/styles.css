@@ -946,7 +946,7 @@ main {
 #pipeline-diagram { display: block; width: 100%; height: auto; }
 .pipe-zone { fill: rgba(140, 160, 191, 0.04); stroke: var(--border); stroke-width: 0.7; }
 .pipe-box { fill: var(--panel); stroke: var(--border-strong); stroke-width: 0.7; }
-.pipe-text { fill: var(--text); font-family: var(--font-ui); font-size: 10px; }
+.pipe-text { fill: var(--text); font-family: var(--font-ui); font-size: 12px; }
 .pipe-zone-label {
   fill: var(--muted);
   font-family: var(--font-mono);
