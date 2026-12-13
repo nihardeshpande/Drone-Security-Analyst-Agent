@@ -10,6 +10,8 @@ THUMBS_DIR = DATA_DIR / "thumbnails"
 VIDEOS_DIR = DATA_DIR / "videos"
 
 ANCHOR_DATE = "2026-06-12"
+# Confirmed by the feature-13 spike: 1 fps misses leg C's sub-second person,
+# while 4 fps doubles VLM calls with no added recall (see EXPERIMENTS).
 FPS = 2
 THUMB_WIDTH = 320
 FRAME_JPEG_Q = 2
@@ -69,6 +71,30 @@ OBJECT_CHIPS = {
 COLOR_ALIASES = {"grey": ("grey", "gray")}
 
 LOW_BATTERY_PCT = 20
+
+# Feature 13 sampling + merge spike. fps_targets are video_offset windows used
+# to decide whether the target person was caught at each sampling rate; merge
+# targets split leg B's person detections into the sustained and brief people.
+EXPERIMENTS = {
+    "fps": (1, 2, 4),
+    "legs": ("B", "C"),
+    "fps_targets": {
+        "B": {"window_sec": (15.75, 16.25), "label": "second person (top-left)"},
+        "C": {"window_sec": (8.25, 8.75), "label": "sub-second person"},
+    },
+    "merge": {
+        "leg": "B",
+        "kind": "person",
+        "targets": (
+            {"label": "sustained person", "window_sec": (0.0, 2.5)},
+            {"label": "brief person", "window_sec": (15.5, 17.0)},
+        ),
+    },
+    "decision": {
+        "fps": FPS,
+        "rationale": "Baseline; updated from the measured spike.",
+    },
+}
 
 # Entity memory: merge detections of the same zone+type+color bucket;
 # gaps larger than merge_gap_sec start a new entity, gaps larger than

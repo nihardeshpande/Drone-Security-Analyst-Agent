@@ -105,6 +105,12 @@ CREATE TABLE IF NOT EXISTS qa_cache (
     tool_trace TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS experiment_results (
+    experiment TEXT PRIMARY KEY CHECK (experiment IN ('fps','merge')),
+    result_json TEXT NOT NULL,
+    generated_at TEXT NOT NULL
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
     text,
     kind UNINDEXED,

@@ -1,4 +1,5 @@
 import hashlib
+import math
 import sqlite3
 from collections import Counter
 from datetime import datetime
@@ -196,3 +197,23 @@ def test_invalid_leg():
     with pytest.raises(SystemExit) as excinfo:
         main(["--leg", "Z"])
     assert excinfo.value.code == 2
+
+
+def test_invalid_fps():
+    with pytest.raises(SystemExit) as excinfo:
+        main(["--fps", "0"])
+    assert excinfo.value.code == 2
+
+
+def test_fps_override(tmp_path):
+    assert _run(tmp_path, "--leg", "C", "--fps", "4") == 0
+    rows = _query_rows(tmp_path / "data" / "droneops.db")
+    expected = math.ceil(config.LEGS["C"]["duration_sec"] * 4)
+    assert abs(len(rows) - expected) <= 1
+    assert [row["video_offset"] for row in rows] == [i / 4 for i in range(len(rows))]
+
+    timestamps = [_iso(row["ts"]) for row in rows]
+    assert all(
+        (later - earlier).total_seconds() == 0.25
+        for earlier, later in zip(timestamps, timestamps[1:])
+    )

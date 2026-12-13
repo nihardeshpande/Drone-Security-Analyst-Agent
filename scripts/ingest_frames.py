@@ -80,7 +80,7 @@ def copy_video(src, dst, force=False):
     return "copied"
 
 
-def extract_frames(src, frames_dir, thumbs_dir, leg_id):
+def extract_frames(src, frames_dir, thumbs_dir, leg_id, fps=FPS):
     for directory in (frames_dir, thumbs_dir):
         for stale in directory.glob(f"{leg_id}_*.jpg"):
             stale.unlink()
@@ -90,7 +90,7 @@ def extract_frames(src, frames_dir, thumbs_dir, leg_id):
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
         "-i", str(src),
         "-filter_complex",
-        f"[0:v]fps={FPS},split=2[f][t];[t]scale={THUMB_WIDTH}:-2[tt]",
+        f"[0:v]fps={fps},split=2[f][t];[t]scale={THUMB_WIDTH}:-2[tt]",
         "-map", "[f]", "-start_number", "0", "-q:v", str(FRAME_JPEG_Q),
         str(frames_dir / f"{leg_id}_%04d.jpg"),
         "-map", "[tt]", "-start_number", "0", "-q:v", str(THUMB_JPEG_Q),
@@ -106,7 +106,7 @@ def extract_frames(src, frames_dir, thumbs_dir, leg_id):
     return frames, thumbs
 
 
-def ingest_leg(leg_id, data_dir=DATA_DIR, clips_dir=CLIPS_DIR, force=False):
+def ingest_leg(leg_id, data_dir=DATA_DIR, clips_dir=CLIPS_DIR, force=False, fps=FPS):
     leg = LEGS[leg_id]
     src = Path(clips_dir) / leg["source_clip"]
     if not src.exists():
@@ -129,18 +129,18 @@ def ingest_leg(leg_id, data_dir=DATA_DIR, clips_dir=CLIPS_DIR, force=False):
         directory.mkdir(parents=True, exist_ok=True)
 
     video_status = copy_video(src, videos_dir / leg["video_file"], force=force)
-    frames, thumbs = extract_frames(src, frames_dir, thumbs_dir, leg_id)
+    frames, thumbs = extract_frames(src, frames_dir, thumbs_dir, leg_id, fps=fps)
 
-    expected = expected_frame_count(leg["duration_sec"])
+    expected = expected_frame_count(leg["duration_sec"], fps)
     if abs(len(frames) - expected) > 1:
         raise IngestError(
-            f"expected ~{expected} frames for {leg['duration_sec']:.2f}s at {FPS} fps, "
+            f"expected ~{expected} frames for {leg['duration_sec']:.2f}s at {fps} fps, "
             f"extracted {len(frames)}"
         )
     if len(thumbs) != len(frames):
         raise IngestError(f"thumbnail count {len(thumbs)} != frame count {len(frames)}")
 
-    rows = [build_frame(leg_id, index) for index in range(len(frames))]
+    rows = [build_frame(leg_id, index, fps) for index in range(len(frames))]
     summary = {
         "leg": leg_id,
         "frames": len(frames),
@@ -156,6 +156,13 @@ def upsert_frames(conn, rows):
     conn.commit()
 
 
+def positive_int(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("fps must be >= 1")
+    return number
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="Extract frames and thumbnails from the patrol clips."
@@ -163,6 +170,9 @@ def parse_args(argv=None):
     parser.add_argument("--leg", choices=sorted(LEGS), help="only ingest one leg")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="output data directory")
     parser.add_argument("--clips-dir", type=Path, default=CLIPS_DIR, help="source clips directory")
+    parser.add_argument(
+        "--fps", type=positive_int, default=FPS, help="sampling rate (default: %(default)s)"
+    )
     parser.add_argument("--force", action="store_true", help="re-copy videos and re-extract frames")
     return parser.parse_args(argv)
 
@@ -175,7 +185,9 @@ def main(argv=None):
     failures = 0
     for leg_id in leg_ids:
         try:
-            summary, rows = ingest_leg(leg_id, args.data_dir, args.clips_dir, force=args.force)
+            summary, rows = ingest_leg(
+                leg_id, args.data_dir, args.clips_dir, force=args.force, fps=args.fps
+            )
             upsert_frames(conn, rows)
         except IngestError as exc:
             failures += 1
