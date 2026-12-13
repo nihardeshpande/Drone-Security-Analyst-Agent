@@ -1,6 +1,6 @@
 # 18 — telemetry-charts-fix
 
-**Feature:** 18 · **Name:** telemetry-charts-fix · **Tier:** core · **Status:** spec written 2026-12-13 (not implemented)
+**Feature:** 18 · **Name:** telemetry-charts-fix · **Tier:** core · **Status:** implemented 2026-12-13 (deployed-URL verification pending)
 
 ## Overview
 

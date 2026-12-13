@@ -52,60 +52,6 @@
     <p class="leg-summary" id="leg-summary"></p>
   </section>
 
-  <section class="panel map-panel" id="map-panel" aria-labelledby="map-title">
-    <div class="panel-head">
-      <div>
-        <p class="eyebrow">Site</p>
-        <h2 id="map-title">Patrol map</h2>
-      </div>
-      <span class="count-pill">3 zones</span>
-    </div>
-    <div class="map-stage">
-      <svg id="site-map" viewBox="0 0 100 100" role="img" aria-labelledby="map-svg-title map-svg-desc" preserveAspectRatio="xMidYMid meet">
-        <title id="map-svg-title">Site plan with alert zones and the current patrol position</title>
-        <desc id="map-svg-desc">Zones light by alert severity. The drone marker follows leg A telemetry; CCTV legs use a fixed camera.</desc>
-        <rect class="site-boundary" x="2" y="2" width="96" height="96" rx="2"></rect>
-        <g class="site-blocks" aria-hidden="true">
-          <rect x="6" y="8" width="22" height="16" rx="1.5"></rect>
-          <rect x="62" y="48" width="28" height="20" rx="1.5"></rect>
-          <rect x="30" y="62" width="18" height="14" rx="1.5"></rect>
-        </g>
-        <g class="zone" data-zone="perimeter_street" id="zone-perimeter-street">
-          <title>perimeter street · no alerts</title>
-          <polygon points="4,84 16,84 82,20 96,20 96,10 72,10 8,78 4,78"></polygon>
-          <text class="map-label" x="50" y="40">perimeter street</text>
-        </g>
-        <g class="zone" data-zone="basement_exit" id="zone-basement-exit">
-          <title>basement exit · no alerts</title>
-          <rect x="30" y="62" width="18" height="14" rx="1.5"></rect>
-          <text class="map-label" x="39" y="69.5" text-anchor="middle">basement exit</text>
-        </g>
-        <g class="zone" data-zone="main_gate" id="zone-main-gate">
-          <title>main gate · no alerts</title>
-          <rect x="62" y="8" width="22" height="12" rx="1.5"></rect>
-          <text class="map-label" x="73" y="15.5" text-anchor="middle">main gate</text>
-        </g>
-        <polyline id="telemetry-path" points="" fill="none"></polyline>
-        <g id="drone-marker" transform="translate(8 82)" aria-hidden="true">
-          <circle r="2.1"></circle>
-          <path d="M-3 -3 L3 3 M3 -3 L-3 3"></path>
-        </g>
-        <g id="camera-marker" transform="translate(50 50)" aria-hidden="true" hidden>
-          <rect x="-3" y="-2.4" width="6" height="4.8" rx="1"></rect>
-          <path d="M3 0 L5 -1.4 V1.4 Z"></path>
-        </g>
-      </svg>
-    </div>
-    <p class="map-readout" id="map-readout">Loading the site plan…</p>
-    <p class="map-status" id="map-status" role="status"></p>
-    <ul class="map-legend" id="map-legend" aria-label="Severity legend">
-      <li><span class="sev-dot sev-critical"></span>Critical</li>
-      <li><span class="sev-dot sev-high"></span>High</li>
-      <li><span class="sev-dot sev-medium"></span>Medium</li>
-      <li><span class="sev-dot sev-low"></span>Low</li>
-    </ul>
-  </section>
-
   <section class="panel telemetry-panel" id="telemetry-panel" aria-labelledby="telemetry-title">
     <div class="panel-head">
       <div>
