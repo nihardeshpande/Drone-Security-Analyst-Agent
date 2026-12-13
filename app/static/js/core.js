@@ -11,6 +11,7 @@
     alerts: "/api/alerts",
     events: "/api/events",
     frames: "/api/frames/search",
+    framesAt: "/api/frames/at",
     entities: "/api/entities",
     telemetry: "/api/telemetry",
     scenarios: "/api/scenarios",
@@ -238,6 +239,16 @@
     return `/video?leg=${encodeURIComponent(leg)}&t=${seconds.toFixed(1)}`;
   }
 
+  function captionAt(rows, t) {
+    let found = null;
+    const time = Number(t);
+    for (const row of rows || []) {
+      if (Number(row.video_offset) <= time + 1e-6) found = row;
+      else break;
+    }
+    return found;
+  }
+
   window.DSA = {
     API,
     SEVERITIES,
@@ -269,5 +280,6 @@
     updateParams,
     resolveLeg,
     videoLink,
+    captionAt,
   };
 })();

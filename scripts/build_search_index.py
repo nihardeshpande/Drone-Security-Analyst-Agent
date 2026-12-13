@@ -12,7 +12,10 @@ from pathlib import Path
 from app.config import DATA_DIR
 from app.db import connect, init_db
 
-CAPTION_QUERY = "SELECT v.frame_id, v.caption FROM vlm_cache v ORDER BY v.frame_id"
+CAPTION_QUERY = """
+SELECT v.frame_id, COALESCE(v.raw_caption, v.caption) AS text
+FROM vlm_cache v ORDER BY v.frame_id
+"""
 
 INSERT_SQL = "INSERT INTO search_fts (text, kind, ref_id) VALUES (?, 'frame', ?)"
 
@@ -38,7 +41,7 @@ def build_index(conn):
     with conn:
         conn.execute("DELETE FROM search_fts")
         conn.executemany(
-            INSERT_SQL, [(row["caption"], row["frame_id"]) for row in captions]
+            INSERT_SQL, [(row["text"], row["frame_id"]) for row in captions]
         )
 
     written = conn.execute(
