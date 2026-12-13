@@ -17,7 +17,7 @@ from app.db import connect, init_db
 
 DETECTION_QUERY = """
 SELECT d.id AS detection_id, d.frame_id, d.kind, d.label, d.color, d.conf,
-       f.leg, f.ts, f.thumb_path, t.zone
+       d.bbox, f.leg, f.ts, f.thumb_path, t.zone
 FROM detections d
 JOIN frames f ON f.id = d.frame_id
 LEFT JOIN telemetry t ON t.leg = f.leg AND t.ts = f.ts
@@ -73,12 +73,40 @@ def segment(detections, merge_gap_sec, visit_gap_sec):
     return entities
 
 
+def bbox_area(bbox):
+    """Area of a stored bbox string, or 0 when it does not parse sensibly."""
+    try:
+        _, _, width, height = (float(part) for part in bbox.split(","))
+    except (AttributeError, TypeError, ValueError):
+        return 0.0
+    return width * height if width > 0 and height > 0 else 0.0
+
+
 def best_detection(detections):
-    """Highest-confidence detection, tie-broken by earliest ts then lowest id."""
+    """Highest confidence; ties use the larger box, earliest ts, lowest id."""
     return min(
         detections,
-        key=lambda detection: (-detection["conf"], detection["seconds"], detection["detection_id"]),
+        key=lambda detection: (
+            -detection["conf"],
+            -bbox_area(detection.get("bbox")),
+            detection["seconds"],
+            detection["detection_id"],
+        ),
     )
+
+
+def visits_for(detections, visit_gap_sec):
+    """Visit count for a merged detection stream (gaps > visit_gap_sec)."""
+    ordered = sorted(
+        detections, key=lambda d: (d["seconds"], d["frame_id"], d["detection_id"])
+    )
+    visits = 1
+    last_seconds = None
+    for detection in ordered:
+        if last_seconds is not None and detection["seconds"] - last_seconds > visit_gap_sec:
+            visits += 1
+        last_seconds = detection["seconds"]
+    return visits
 
 
 def group_key(detection, cross_clip):
@@ -86,6 +114,71 @@ def group_key(detection, cross_clip):
     if cross_clip:
         return (detection["kind"], color)
     return (detection["zone"] or "unknown", detection["kind"], color)
+
+
+def merge_fragments(fragments):
+    """Merge fragments that are complementary detections of one object.
+
+    Two fragments of the same zone/kind/leg are the same object when their
+    sighting-frame sets are disjoint and their union is a contiguous frame
+    run: the VLM changed its colour or label but kept detecting it every
+    frame. Fragments that share a frame (two objects at once) or leave a
+    frame gap (an object that left) are never merged.
+    """
+    groups = defaultdict(list)
+    for fragment in fragments:
+        groups[(fragment["zone"], fragment["kind"], fragment["leg"])].append(fragment)
+
+    merged = []
+    for group in groups.values():
+        candidates = []
+        ordered = sorted(
+            group,
+            key=lambda f: (
+                f["sightings"][0]["frame_id"],
+                f["sightings"][0]["ts"],
+                f["sightings"][0]["detection_id"],
+            ),
+        )
+        for fragment in ordered:
+            frames = {sighting["frame_id"] for sighting in fragment["sightings"]}
+            target = None
+            for candidate in candidates:
+                if frames & candidate["frames"]:
+                    continue
+                union = frames | candidate["frames"]
+                if max(union) - min(union) + 1 != len(union):
+                    continue
+                target = candidate
+                break
+            if target is None:
+                candidates.append(
+                    {
+                        "members": list(fragment["members"]),
+                        "sightings": list(fragment["sightings"]),
+                        "frames": set(frames),
+                        "zone": fragment["zone"],
+                        "kind": fragment["kind"],
+                        "leg": fragment["leg"],
+                    }
+                )
+            else:
+                target["members"].extend(fragment["members"])
+                target["sightings"].extend(fragment["sightings"])
+                target["frames"] |= frames
+        merged.extend(candidates)
+    return merged
+
+
+def majority_color(members):
+    """Most-detected colour; ties use the earliest detection then the name."""
+    counts = defaultdict(int)
+    first = {}
+    for detection in members:
+        color = bucket_color(detection["color"])
+        counts[color] += 1
+        first.setdefault(color, (detection["seconds"], detection["detection_id"]))
+    return min(counts, key=lambda color: (-counts[color], first[color], color))
 
 
 def build_entities(conn):
@@ -118,58 +211,93 @@ def build_entities(conn):
             first["detection_id"],
         )
 
-    entity_rows = []
-    sighting_rows = []
-    per_leg = {leg: 0 for leg in LEG_ORDER}
-    entity_id = 0
-
+    fragments = []
     for detections in sorted(groups.values(), key=group_order):
-        entities = segment(
+        for entity in segment(
             detections, settings["merge_gap_sec"], settings["visit_gap_sec"]
-        )
-        for entity in entities:
-            entity_id += 1
+        ):
             members = entity["detections"]
-            best = best_detection(members)
-
             frames = {}
             for detection in members:
                 frames.setdefault(detection["frame_id"], detection)
             sightings = sorted(
                 frames.values(), key=lambda d: (d["seconds"], d["frame_id"])
             )
-
-            zone = members[0]["zone"]
-            entity_rows.append(
-                (
-                    entity_id,
-                    members[0]["kind"],
-                    bucket_color(members[0]["color"]),
-                    json.dumps(
-                        {
-                            "zone": zone if zone is not None else "unknown",
-                            "labels": sorted({d["label"] for d in members}),
-                            "detections": len(members),
-                        }
-                    ),
-                    sightings[0]["ts"],
-                    sightings[-1]["ts"],
-                    entity["visits"],
-                    best["frame_id"],
-                    best["thumb_path"],
-                )
+            fragments.append(
+                {
+                    "members": members,
+                    "sightings": sightings,
+                    "zone": members[0]["zone"],
+                    "kind": members[0]["kind"],
+                    "leg": members[0]["leg"],
+                }
             )
-            sighting_rows.extend(
-                (entity_id, sighting["frame_id"], sighting["ts"], sighting["zone"])
-                for sighting in sightings
-            )
-            per_leg[members[0]["leg"]] += 1
 
-    with conn:
-        conn.execute("DELETE FROM entity_sightings")
-        conn.execute("DELETE FROM entities")
-        conn.executemany(INSERT_ENTITY_SQL, entity_rows)
-        conn.executemany(INSERT_SIGHTING_SQL, sighting_rows)
+    merged = merge_fragments(fragments)
+    merged.sort(
+        key=lambda fragment: (
+            LEG_ORDER.index(fragment["leg"]),
+            min(
+                (d["seconds"], d["frame_id"], d["detection_id"])
+                for d in fragment["members"]
+            ),
+        )
+    )
+
+    entity_rows = []
+    sighting_rows = []
+    per_leg = {leg: 0 for leg in LEG_ORDER}
+
+    for entity_id, fragment in enumerate(merged, start=1):
+        members = sorted(
+            fragment["members"],
+            key=lambda d: (d["seconds"], d["frame_id"], d["detection_id"]),
+        )
+        frames = {}
+        for detection in members:
+            frames.setdefault(detection["frame_id"], detection)
+        sightings = sorted(
+            frames.values(), key=lambda d: (d["seconds"], d["frame_id"])
+        )
+        best = best_detection(members)
+        zone = fragment["zone"]
+
+        entity_rows.append(
+            (
+                entity_id,
+                fragment["kind"],
+                majority_color(members),
+                json.dumps(
+                    {
+                        "zone": zone if zone is not None else "unknown",
+                        "labels": sorted({d["label"] for d in members}),
+                        "detections": len(members),
+                    }
+                ),
+                sightings[0]["ts"],
+                sightings[-1]["ts"],
+                visits_for(members, settings["visit_gap_sec"]),
+                best["frame_id"],
+                best["thumb_path"],
+            )
+        )
+        sighting_rows.extend(
+            (entity_id, sighting["frame_id"], sighting["ts"], sighting["zone"])
+            for sighting in sightings
+        )
+        per_leg[fragment["leg"]] += 1
+
+    # Alerts and events still point at the previous entity ids; they are
+    # rebuilt by scripts.run_rules straight after this script.
+    conn.execute("PRAGMA foreign_keys=OFF")
+    try:
+        with conn:
+            conn.execute("DELETE FROM entity_sightings")
+            conn.execute("DELETE FROM entities")
+            conn.executemany(INSERT_ENTITY_SQL, entity_rows)
+            conn.executemany(INSERT_SIGHTING_SQL, sighting_rows)
+    finally:
+        conn.execute("PRAGMA foreign_keys=ON")
 
     written = conn.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
     written_sightings = conn.execute(

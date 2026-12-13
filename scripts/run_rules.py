@@ -10,16 +10,22 @@ import json
 import sys
 import time
 import urllib.request
+from collections import defaultdict
 from pathlib import Path
 
-from app.config import DATA_DIR, RULES, VLM
+from app.config import DATA_DIR, EPISODE_GAP_S, RULES, VLM
 from app.db import connect, init_db
 from app.rules import (
+    bbox_area,
     dedup_key,
     dedupe,
+    entity_episodes,
+    episodes_from_sightings,
     evaluate_entities,
     evaluate_telemetry,
+    event_left_text,
     event_text,
+    ts_seconds,
 )
 from scripts.run_vlm import OPENROUTER_URL, load_api_key
 
@@ -30,6 +36,19 @@ FROM entities
 ORDER BY id
 """
 
+SIGHTING_QUERY = """
+SELECT s.entity_id, s.frame_id, s.ts, s.zone, f.leg, f.thumb_path
+FROM entity_sightings s
+JOIN frames f ON f.id = s.frame_id
+ORDER BY s.entity_id, s.ts, s.frame_id
+"""
+
+DETECTION_QUERY = """
+SELECT d.id, d.frame_id, d.kind, d.conf, d.bbox
+FROM detections d
+ORDER BY d.id
+"""
+
 TELEMETRY_QUERY = """
 SELECT t.leg, t.ts, t.zone, t.battery, t.altitude,
        f.id AS frame_id, f.thumb_path AS frame_thumb
@@ -38,18 +57,22 @@ JOIN frames f ON f.leg = t.leg AND f.ts = t.ts
 ORDER BY t.leg, t.ts
 """
 
+LEG_END_QUERY = "SELECT leg, MAX(ts) AS end_ts FROM frames GROUP BY leg"
+
 INSERT_ALERT = """
 INSERT INTO alerts
-    (id, rule, severity, zone, ts, entity_id, frame_id, evidence_thumb,
-     message, action, dedup_key)
+    (id, rule, severity, zone, ts, first_ts, last_ts, duration_sec, frame_count,
+     entity_id, frame_id, evidence_frame_id, evidence_thumb, message, action,
+     dedup_key, entities)
 VALUES
-    (:id, :rule, :severity, :zone, :ts, :entity_id, :frame_id, :evidence_thumb,
-     :message, :action, :dedup_key)
+    (:id, :rule, :severity, :zone, :ts, :first_ts, :last_ts, :duration_sec,
+     :frame_count, :entity_id, :frame_id, :evidence_frame_id, :evidence_thumb,
+     :message, :action, :dedup_key, :entities)
 """
 
 INSERT_EVENT = """
-INSERT INTO events (id, ts, zone, entity_id, frame_id, text)
-VALUES (:id, :ts, :zone, :entity_id, :frame_id, :text)
+INSERT INTO events (id, ts, zone, entity_id, frame_id, kind, text)
+VALUES (:id, :ts, :zone, :entity_id, :frame_id, :kind, :text)
 """
 
 ACTION_PROMPT = (
@@ -147,6 +170,8 @@ def action_payload(trigger, entities_by_id):
         f"Severity: {trigger.severity}",
         f"Zone: {trigger.zone}",
         f"Time: {trigger.ts}",
+        f"Episode: {trigger.first_ts} to {trigger.last_ts}, "
+        f"{trigger.duration_sec:g} s over {trigger.frame_count} frames",
     ]
     entity = entities_by_id.get(trigger.entity_id) if trigger.entity_id else None
     if entity is not None:
@@ -175,17 +200,97 @@ def _read_entities(conn):
                 "labels": features.get("labels") or [],
                 "best_frame_id": row["best_frame_id"],
                 "thumb_path": row["thumb_path"],
+                "leg": None,
+                "episodes": [],
             }
         )
     return entities
 
 
+def _read_sightings(conn):
+    sightings = defaultdict(list)
+    for row in conn.execute(SIGHTING_QUERY):
+        sightings[row["entity_id"]].append(dict(row))
+    return sightings
+
+
+def _detection_key(detection):
+    return (-detection["conf"], -bbox_area(detection["bbox"]), detection["id"])
+
+
+def _best_detection_by_frame(conn):
+    """Best detection of each kind in every frame, for episode evidence."""
+    best = {}
+    for row in conn.execute(DETECTION_QUERY):
+        detection = dict(row)
+        key = (detection["kind"], detection["frame_id"])
+        current = best.get(key)
+        if current is None or _detection_key(detection) < _detection_key(current):
+            best[key] = detection
+    return best
+
+
+def _attach_episodes(entities, sightings, best_by_frame):
+    for entity in entities:
+        rows = sightings.get(entity["id"], [])
+        for row in rows:
+            detection = best_by_frame.get((entity["type"], row["frame_id"]))
+            row["conf"] = detection["conf"] if detection else 0.0
+            row["bbox"] = detection["bbox"] if detection else None
+            row["detection_id"] = detection["id"] if detection else 0
+        entity["leg"] = rows[0]["leg"] if rows else None
+        entity["episodes"] = episodes_from_sightings(rows) if rows else []
+
+
 def _read_prior_actions(conn):
     actions = {}
-    for row in conn.execute("SELECT dedup_key, action FROM alerts"):
-        if row["action"] is not None:
-            actions[row["dedup_key"]] = row["action"]
+    for row in conn.execute(
+        "SELECT rule, zone, action FROM alerts "
+        "WHERE action IS NOT NULL ORDER BY ts, id"
+    ):
+        actions.setdefault((row["rule"], row["zone"]), row["action"])
     return actions
+
+
+def _event_rows(entities, leg_end):
+    rows = []
+    for entity in entities:
+        for episode in entity_episodes(entity):
+            rows.append(
+                {
+                    "ts": episode["first_ts"],
+                    "zone": entity["zone"],
+                    "entity_id": entity["id"],
+                    "frame_id": episode["evidence_frame_id"],
+                    "kind": "first_seen",
+                    "text": event_text(entity, episode["first_ts"]),
+                }
+            )
+            end_ts = leg_end.get(entity.get("leg"))
+            if (
+                end_ts is not None
+                and ts_seconds(end_ts) - ts_seconds(episode["last_ts"])
+                > EPISODE_GAP_S
+            ):
+                rows.append(
+                    {
+                        "ts": episode["last_ts"],
+                        "zone": entity["zone"],
+                        "entity_id": entity["id"],
+                        "frame_id": episode["last_frame_id"],
+                        "kind": "left",
+                        "text": event_left_text(entity, episode["last_ts"]),
+                    }
+                )
+    rows.sort(
+        key=lambda row: (
+            row["ts"],
+            0 if row["kind"] == "first_seen" else 1,
+            row["zone"],
+            row["entity_id"] or 0,
+        )
+    )
+    return [{"id": index, **row} for index, row in enumerate(rows, start=1)]
 
 
 def run_rules(conn, writer=None, sleep=time.sleep):
@@ -198,13 +303,20 @@ def run_rules(conn, writer=None, sleep=time.sleep):
     if not telemetry:
         raise RuleRunError("no telemetry rows — run scripts.gen_telemetry first")
 
+    _attach_episodes(
+        entities, _read_sightings(conn), _best_detection_by_frame(conn)
+    )
+    leg_end = {row["leg"]: row["end_ts"] for row in conn.execute(LEG_END_QUERY)}
+
     triggers = dedupe(
         evaluate_entities(entities) + evaluate_telemetry(telemetry)
     )
     entities_by_id = {entity["id"]: entity for entity in entities}
     prior = _read_prior_actions(conn)
 
-    missing = [trigger for trigger in triggers if dedup_key(trigger) not in prior]
+    missing = [
+        trigger for trigger in triggers if (trigger.rule, trigger.zone) not in prior
+    ]
     if missing and writer is None:
         api_key = load_api_key("openrouter")
         if not api_key:
@@ -218,7 +330,10 @@ def run_rules(conn, writer=None, sleep=time.sleep):
     cached_actions = 0
     failures = 0
     for trigger in triggers:
-        key = dedup_key(trigger)
+        key = (trigger.rule, trigger.zone)
+        if key in actions:
+            cached_actions += 1
+            continue
         if key in prior:
             actions[key] = prior[key]
             cached_actions += 1
@@ -243,26 +358,24 @@ def run_rules(conn, writer=None, sleep=time.sleep):
             "severity": trigger.severity,
             "zone": trigger.zone,
             "ts": trigger.ts,
+            "first_ts": trigger.first_ts,
+            "last_ts": trigger.last_ts,
+            "duration_sec": trigger.duration_sec,
+            "frame_count": trigger.frame_count,
             "entity_id": trigger.entity_id,
-            "frame_id": trigger.frame_id,
+            "frame_id": trigger.evidence_frame_id,
+            "evidence_frame_id": trigger.evidence_frame_id,
             "evidence_thumb": trigger.evidence_thumb,
             "message": trigger.message,
-            "action": actions[dedup_key(trigger)],
+            "action": actions[(trigger.rule, trigger.zone)],
             "dedup_key": dedup_key(trigger),
+            "entities": (
+                json.dumps(list(trigger.entities)) if trigger.entities else None
+            ),
         }
         for index, trigger in enumerate(triggers, start=1)
     ]
-    event_rows = [
-        {
-            "id": entity["id"],
-            "ts": entity["first_seen"],
-            "zone": entity["zone"],
-            "entity_id": entity["id"],
-            "frame_id": entity["best_frame_id"],
-            "text": event_text(entity),
-        }
-        for entity in entities
-    ]
+    event_rows = _event_rows(entities, leg_end)
 
     with conn:
         conn.execute("DELETE FROM alerts")

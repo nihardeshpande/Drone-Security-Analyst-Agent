@@ -23,10 +23,10 @@ EXPECTED_COUNTS = {
     "frames": 106,
     "detections": 550,
     "telemetry": 106,
-    "entities": 22,
+    "entities": 20,
     "entity_sightings": 206,
-    "alerts": 14,
-    "events": 22,
+    "alerts": 12,
+    "events": 29,
     "qa_cache": 2,
 }
 VIDEO_SIZES = {

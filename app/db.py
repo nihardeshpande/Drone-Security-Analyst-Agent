@@ -77,12 +77,18 @@ CREATE TABLE IF NOT EXISTS alerts (
     severity TEXT NOT NULL CHECK (severity IN ('critical','high','medium','low')),
     zone TEXT NOT NULL,
     ts TEXT NOT NULL,
+    first_ts TEXT,
+    last_ts TEXT,
+    duration_sec REAL,
+    frame_count INTEGER,
     entity_id INTEGER REFERENCES entities(id),
     frame_id INTEGER REFERENCES frames(id),
+    evidence_frame_id INTEGER REFERENCES frames(id),
     evidence_thumb TEXT NOT NULL,
     message TEXT NOT NULL,
     action TEXT,
-    dedup_key TEXT NOT NULL UNIQUE
+    dedup_key TEXT NOT NULL UNIQUE,
+    entities TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(ts);
@@ -94,6 +100,7 @@ CREATE TABLE IF NOT EXISTS events (
     zone TEXT NOT NULL,
     entity_id INTEGER REFERENCES entities(id),
     frame_id INTEGER REFERENCES frames(id),
+    kind TEXT NOT NULL DEFAULT 'first_seen' CHECK (kind IN ('first_seen','left')),
     text TEXT NOT NULL
 );
 
@@ -129,6 +136,29 @@ def connect(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
+# Columns added after the initial schema; applied to existing committed DBs.
+ALERT_COLUMNS = {
+    "first_ts": "TEXT",
+    "last_ts": "TEXT",
+    "duration_sec": "REAL",
+    "frame_count": "INTEGER",
+    "evidence_frame_id": "INTEGER REFERENCES frames(id)",
+    "entities": "TEXT",
+}
+EVENT_COLUMNS = {
+    "kind": "TEXT NOT NULL DEFAULT 'first_seen' CHECK (kind IN ('first_seen','left'))",
+}
+
+
+def _add_missing_columns(conn, table, columns) -> None:
+    existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+    for name, ddl in columns.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    _add_missing_columns(conn, "alerts", ALERT_COLUMNS)
+    _add_missing_columns(conn, "events", EVENT_COLUMNS)
     conn.commit()

@@ -1,3 +1,4 @@
+import json
 import sqlite3
 
 import pytest
@@ -215,6 +216,107 @@ def test_leg_c_scenario(tmp_path):
     assert black[0]["last_seen"] == _ts("C", 9)
     assert black[1]["first_seen"] == _ts("C", 18)
     assert black[1]["last_seen"] == _ts("C", 19)
+    conn.close()
+
+
+def test_fragment_merge_contiguous(tmp_path):
+    conn = connect(tmp_path / "droneops.db")
+    init_db(conn)
+    detections = [
+        (0, "person", "person", "black", 0.9),
+        (1, "person", "person", "black", 0.9),
+    ]
+    detections += [
+        (index, "person", "worker", "orange", 0.9) for index in range(2, 6)
+    ]
+    _seed_leg(conn, "C", 6, detections)
+
+    assert build_entities(conn) == (1, {"A": 0, "B": 0, "C": 1})
+    entity = _entities(conn)[0]
+    assert entity["color"] == "orange"  # majority of the merged detections
+    assert entity["first_seen"] == _ts("C", 0)
+    assert entity["last_seen"] == _ts("C", 5)
+    assert entity["visits"] == 1
+    features = json.loads(entity["features"])
+    assert features["labels"] == ["person", "worker"]
+    assert features["detections"] == 6
+    conn.close()
+
+
+def test_fragment_no_merge_overlap(tmp_path):
+    conn = connect(tmp_path / "droneops.db")
+    init_db(conn)
+    detections = [
+        (0, "person", "person", "black", 0.9),
+        (1, "person", "person", "black", 0.9),
+        (2, "person", "person", "black", 0.9),
+        (2, "person", "worker", "orange", 0.9),
+        (3, "person", "worker", "orange", 0.9),
+        (4, "person", "worker", "orange", 0.9),
+    ]
+    _seed_leg(conn, "C", 5, detections)
+
+    assert build_entities(conn)[0] == 2
+    conn.close()
+
+
+def test_fragment_no_merge_gap(tmp_path):
+    conn = connect(tmp_path / "droneops.db")
+    init_db(conn)
+    detections = [
+        (0, "person", "person", "black", 0.9),
+        (1, "person", "person", "black", 0.9),
+        (5, "person", "worker", "orange", 0.9),
+        (6, "person", "worker", "orange", 0.9),
+    ]
+    _seed_leg(conn, "C", 7, detections)
+
+    assert build_entities(conn)[0] == 2
+    conn.close()
+
+
+def test_fragment_no_merge_other_zone(tmp_path):
+    conn = connect(tmp_path / "droneops.db")
+    init_db(conn)
+    _seed_leg(
+        conn,
+        "B",
+        2,
+        [
+            (0, "person", "person", "black", 0.9),
+            (1, "person", "person", "black", 0.9),
+        ],
+    )
+    _seed_leg(
+        conn,
+        "C",
+        2,
+        [
+            (0, "person", "worker", "orange", 0.9),
+            (1, "person", "worker", "orange", 0.9),
+        ],
+    )
+
+    assert build_entities(conn)[0] == 2
+    conn.close()
+
+
+def test_fragment_merge_idempotent(tmp_path):
+    conn = connect(tmp_path / "droneops.db")
+    init_db(conn)
+    detections = [
+        (0, "person", "person", "black", 0.9),
+        (1, "person", "person", "black", 0.9),
+    ]
+    detections += [
+        (index, "person", "worker", "orange", 0.9) for index in range(2, 6)
+    ]
+    _seed_leg(conn, "C", 6, detections)
+
+    build_entities(conn)
+    first = _row_sets(conn)
+    build_entities(conn)
+    assert _row_sets(conn) == first
     conn.close()
 
 
