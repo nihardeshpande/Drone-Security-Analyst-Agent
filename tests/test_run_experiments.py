@@ -137,6 +137,13 @@ def test_merge_counts():
     ]
 
 
+def test_fps_without_key_exits(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "scripts.run_experiments.load_api_key", lambda: None
+    )
+    assert main(["--experiment", "all", "--data-dir", str(tmp_path)]) == 1
+
+
 def test_merge_only_needs_no_key(tmp_path):
     db_path = tmp_path / "droneops.db"
     conn = connect(db_path)

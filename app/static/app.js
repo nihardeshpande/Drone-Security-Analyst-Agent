@@ -1860,10 +1860,14 @@ function renderMergeExperiment(merge) {
     renderExperimentNotRun(container);
     return;
   }
+  const strategyClass = {
+    stateless: "strategy-stateless",
+    stateful: "strategy-stateful",
+  };
   const rows = (merge.rows || []).map((row) => ({
     cells: [
       { text: row.target },
-      { text: row.strategy, className: `strategy-${row.strategy}` },
+      { text: row.strategy, className: strategyClass[row.strategy] || "" },
       { text: row.entities },
       { text: row.visits },
     ],
