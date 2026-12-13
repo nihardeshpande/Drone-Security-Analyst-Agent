@@ -91,8 +91,12 @@ EXPERIMENTS = {
         ),
     },
     "decision": {
-        "fps": FPS,
-        "rationale": "Baseline; updated from the measured spike.",
+        "fps": 2,
+        "rationale": (
+            "1 fps: 28 frames, 28 VLM calls, misses C; 2 fps: 57 frames, "
+            "57 VLM calls, catches every target; 4 fps: 115 frames, 115 VLM "
+            "calls, catches every target. 2 fps is the lowest rate with full recall."
+        ),
     },
 }
 
