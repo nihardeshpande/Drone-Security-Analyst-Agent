@@ -10,6 +10,7 @@ from app.routers import (
     alerts,
     entities,
     events,
+    experiments,
     frames,
     media,
     overview,
@@ -29,6 +30,7 @@ app.include_router(frames.router, prefix="/api")
 app.include_router(entities.router, prefix="/api")
 app.include_router(telemetry.router, prefix="/api")
 app.include_router(scenarios.router, prefix="/api")
+app.include_router(experiments.router, prefix="/api")
 app.include_router(qa.router, prefix="/api")
 app.include_router(media.router, prefix="/media")
 
