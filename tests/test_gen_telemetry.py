@@ -28,7 +28,11 @@ def _telemetry(data_dir):
     try:
         return [
             dict(row)
-            for row in conn.execute("SELECT * FROM telemetry ORDER BY leg, ts")
+            for row in conn.execute(
+                "SELECT t.*, f.video_offset FROM telemetry t "
+                "LEFT JOIN frames f ON f.leg = t.leg AND f.ts = t.ts "
+                "ORDER BY t.leg, t.ts"
+            )
         ]
     finally:
         conn.close()
@@ -49,7 +53,7 @@ def test_interp_path():
 
 def test_battery_crossing():
     battery = TELEMETRY["A"]["battery"]
-    offsets = [index / 2 for index in range(49)]
+    offsets = list(range(25))
     below = [t for t in offsets if interp(battery, t, "battery") < LOW_BATTERY_PCT]
     assert below[0] == 14.0
     assert below == [t for t in offsets if t >= 14.0]
@@ -63,6 +67,7 @@ def test_row_build_drone():
     assert row["y"] == 0.5
     assert row["altitude"] == 60.0
     assert row["battery"] == 41.5
+    assert row["speed"] == pytest.approx(4.892, abs=0.001)
     assert row["zone"] == "perimeter_street"
     assert row["lat"] is None
     assert row["lon"] is None
@@ -72,8 +77,9 @@ def test_row_build_cctv():
     row = build_row("B", "2026-06-12T06:40:00.000Z", 0.0)
     assert row["x"] == 0.5
     assert row["y"] == 0.5
-    assert row["battery"] is None
-    assert row["altitude"] is None
+    assert row["altitude"] == 11.2
+    assert row["battery"] == 96.0
+    assert row["speed"] == pytest.approx(0.071, abs=0.001)
     assert row["zone"] == "basement_exit"
 
 
@@ -109,6 +115,8 @@ def test_schema_and_upsert(tmp_path):
     init_db(conn)
     index_names = {row["name"] for row in conn.execute("PRAGMA index_list('telemetry')")}
     assert "idx_telemetry_leg_ts" in index_names
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info('telemetry')")}
+    assert "speed" in columns
 
     row = build_row("A", "2026-06-12T07:10:00.000Z", 0.0)
     conn.executemany(INSERT_SQL, [row])
@@ -123,23 +131,37 @@ def test_schema_and_upsert(tmp_path):
     conn.close()
 
 
+def test_speed_column_migration(tmp_path):
+    conn = connect(tmp_path / "legacy.db")
+    conn.execute(
+        "CREATE TABLE telemetry (id INTEGER PRIMARY KEY, leg TEXT, ts TEXT, "
+        "x REAL, y REAL, lat REAL, lon REAL, altitude REAL, battery REAL, "
+        "zone TEXT, UNIQUE (leg, ts))"
+    )
+    init_db(conn)
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info('telemetry')")}
+    assert "speed" in columns
+    conn.close()
+
+
 def test_full_generation(tmp_path):
     data_dir = tmp_path / "data"
     _seed_frames(data_dir, {"A": 10, "B": 8, "C": 6})
     assert _run(data_dir) == 0
     rows = _telemetry(data_dir)
-    assert len(rows) == 24
+    # 1 Hz: whole-second offsets from the 2 fps seed (A 0-4, B 0-3, C 0-2).
+    assert len(rows) == 12
 
     conn = sqlite3.connect(data_dir / "droneops.db")
     try:
         unmatched = conn.execute(
-            "SELECT COUNT(*) FROM frames f LEFT JOIN telemetry t "
-            "ON t.leg = f.leg AND t.ts = f.ts WHERE t.id IS NULL"
+            "SELECT COUNT(*) FROM telemetry t LEFT JOIN frames f "
+            "ON f.leg = t.leg AND f.ts = t.ts WHERE f.id IS NULL"
         ).fetchone()[0]
         multi = conn.execute(
-            "SELECT f.id FROM frames f JOIN telemetry t "
-            "ON t.leg = f.leg AND t.ts = f.ts "
-            "GROUP BY f.id HAVING COUNT(t.id) != 1"
+            "SELECT t.id FROM telemetry t JOIN frames f "
+            "ON f.leg = t.leg AND f.ts = t.ts "
+            "GROUP BY t.id HAVING COUNT(f.id) != 1"
         ).fetchall()
     finally:
         conn.close()
@@ -149,19 +171,58 @@ def test_full_generation(tmp_path):
     by_leg = {}
     for row in rows:
         by_leg.setdefault(row["leg"], []).append(row)
-    assert {leg: len(items) for leg, items in by_leg.items()} == {"A": 10, "B": 8, "C": 6}
+    assert {leg: len(items) for leg, items in by_leg.items()} == {"A": 5, "B": 4, "C": 3}
     assert {row["zone"] for row in by_leg["A"]} == {"perimeter_street"}
     assert {row["zone"] for row in by_leg["B"]} == {"basement_exit"}
     assert {row["zone"] for row in by_leg["C"]} == {"main_gate"}
     assert all(
-        row["battery"] is not None and row["altitude"] is not None
-        for row in by_leg["A"]
-    )
-    assert all(
-        row["battery"] is None and row["altitude"] is None
-        for row in by_leg["B"] + by_leg["C"]
+        row["battery"] is not None
+        and row["altitude"] is not None
+        and row["speed"] is not None
+        for row in rows
     )
     assert all(row["lat"] is None and row["lon"] is None for row in rows)
+
+
+def test_sample_rate(tmp_path):
+    data_dir = tmp_path / "data"
+    _seed_frames(data_dir, {"A": 10, "B": 8, "C": 6})
+    assert _run(data_dir) == 0
+    by_leg = {}
+    for row in _telemetry(data_dir):
+        by_leg.setdefault(row["leg"], []).append(row)
+    for items in by_leg.values():
+        span = max(item["video_offset"] for item in items) - min(
+            item["video_offset"] for item in items
+        )
+        rate = len(items) / (span + 1.0)
+        assert 0.8 <= rate <= 1.2, rate
+
+
+def test_stale_rows_removed(tmp_path):
+    data_dir = tmp_path / "data"
+    _seed_frames(data_dir, {"A": 6})
+    assert _run(data_dir, "--leg", "A") == 0
+    before = {row["ts"]: row["id"] for row in _telemetry(data_dir)}
+    assert len(before) == 3
+
+    conn = sqlite3.connect(data_dir / "droneops.db")
+    stale_ts = conn.execute(
+        "SELECT ts FROM frames WHERE leg = 'A' AND video_offset = 0.5"
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO telemetry (leg, ts, x, y, lat, lon, altitude, battery, speed, zone) "
+        "VALUES ('A', ?, 0.5, 0.5, NULL, NULL, 45.0, 95.0, 0.0, 'perimeter_street')",
+        (stale_ts,),
+    )
+    conn.commit()
+    conn.close()
+
+    assert _run(data_dir, "--leg", "A") == 0
+    after = {row["ts"]: row["id"] for row in _telemetry(data_dir)}
+    assert len(after) == 3
+    assert stale_ts not in after
+    assert after == before
 
 
 def test_rerun_idempotent(tmp_path):
@@ -186,14 +247,15 @@ def test_new_frame_added(tmp_path):
     _seed_frames(data_dir, {"A": 5})
     assert _run(data_dir, "--leg", "A") == 0
     before = {row["ts"]: row for row in _telemetry(data_dir)}
+    assert len(before) == 3
 
     conn = connect(data_dir / "droneops.db")
-    upsert_frames(conn, [build_frame("A", 5)])
+    upsert_frames(conn, [build_frame("A", 6)])  # video_offset 3.0, a whole second
     conn.close()
 
     assert _run(data_dir, "--leg", "A") == 0
     after = _telemetry(data_dir)
-    assert len(after) == 6
+    assert len(after) == 4
     for row in after:
         if row["ts"] in before:
             assert row == before[row["ts"]]

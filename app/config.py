@@ -95,6 +95,9 @@ CAPTION = {
 
 LOW_BATTERY_PCT = 20
 
+# Normalized telemetry x/y (0-1) maps to this many metres for derived speed.
+SITE_SPAN_M = 120.0
+
 # Feature 13 sampling + merge spike. fps_targets are video_offset windows used
 # to decide whether the target person was caught at each sampling rate; merge
 # targets split leg B's person detections into the sustained and brief people.
@@ -211,15 +214,24 @@ ZONE_SUMMARY = {
 }
 
 # Simulated telemetry scenarios, interpolated by video_offset.
-# Drone: piecewise-linear (t, value) waypoints; CCTV: fixed camera position.
+# Every leg carries a full series; B/C model a drone hovering at an observation
+# point (small drift, 10-12 m, slow drain) over their CCTV footage.
 TELEMETRY = {
     "A": {
         "path": [(0.0, 0.08, 0.82), (12.0, 0.45, 0.50), (24.704, 0.90, 0.18)],
         "altitude": [(0.0, 45.0), (12.0, 60.0), (24.704, 35.0)],
         "battery": [(0.0, 95.0), (10.0, 65.0), (14.0, 18.0), (24.704, 10.0)],
     },
-    "B": {"camera_pos": (0.50, 0.50)},
-    "C": {"camera_pos": (0.50, 0.50)},
+    "B": {
+        "path": [(0.0, 0.500, 0.500), (8.5, 0.504, 0.497), (17.216, 0.501, 0.503)],
+        "altitude": [(0.0, 11.2), (8.5, 10.6), (17.216, 11.8)],
+        "battery": [(0.0, 96.0), (17.216, 93.5)],
+    },
+    "C": {
+        "path": [(0.0, 0.500, 0.500), (5.5, 0.497, 0.503), (11.433, 0.503, 0.498)],
+        "altitude": [(0.0, 10.4), (5.5, 11.9), (11.433, 10.8)],
+        "battery": [(0.0, 95.0), (11.433, 93.2)],
+    },
 }
 
 # Simulated scenarios surfaced by the dashboard's simulated-scenario switch

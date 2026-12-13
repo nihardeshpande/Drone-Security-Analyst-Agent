@@ -13,7 +13,7 @@ import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
-from app.config import DATA_DIR, EPISODE_GAP_S, RULES, VLM
+from app.config import DATA_DIR, EPISODE_GAP_S, LEGS, RULES, VLM
 from app.db import connect, init_db
 from app.rules import (
     bbox_area,
@@ -302,6 +302,12 @@ def run_rules(conn, writer=None, sleep=time.sleep):
     telemetry = [dict(row) for row in conn.execute(TELEMETRY_QUERY)]
     if not telemetry:
         raise RuleRunError("no telemetry rows — run scripts.gen_telemetry first")
+
+    # Battery/altitude rules describe the patrol flight band. B/C telemetry
+    # models an observation hover (10-12 m), so only drone legs are evaluated.
+    telemetry = [
+        row for row in telemetry if LEGS[row["leg"]]["kind"] == "drone"
+    ]
 
     _attach_episodes(
         entities, _read_sightings(conn), _best_detection_by_frame(conn)

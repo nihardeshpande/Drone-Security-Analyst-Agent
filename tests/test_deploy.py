@@ -22,7 +22,7 @@ EXPECTED_REQUIREMENTS = {
 EXPECTED_COUNTS = {
     "frames": 106,
     "detections": 550,
-    "telemetry": 106,
+    "telemetry": 54,
     "entities": 20,
     "entity_sightings": 206,
     "alerts": 12,
@@ -120,6 +120,39 @@ def test_committed_zone_summaries_table():
         ).fetchone()
         assert table is not None
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        conn.close()
+
+
+def test_committed_telemetry_is_complete():
+    conn = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT t.leg, t.ts, t.zone, t.x, t.y, t.altitude, t.battery, "
+            "t.speed, f.video_offset FROM telemetry t LEFT JOIN frames f "
+            "ON f.leg = t.leg AND f.ts = t.ts"
+        ).fetchall()
+        assert rows
+        by_leg = {}
+        for row in rows:
+            by_leg.setdefault(row["leg"], []).append(row)
+            assert row["ts"] and row["zone"]
+            assert row["x"] is not None and row["y"] is not None
+            assert row["altitude"] is not None
+            assert row["battery"] is not None
+            assert row["speed"] is not None
+            assert row["video_offset"] is not None
+
+        assert {leg: len(items) for leg, items in by_leg.items()} == {
+            "A": 25, "B": 17, "C": 12,
+        }
+        for leg, items in by_leg.items():
+            rate = len(items) / LEGS[leg]["duration_sec"]
+            assert 0.8 <= rate <= 1.2, (leg, rate)
+        for leg in ("B", "C"):
+            assert all(10.0 <= row["altitude"] <= 12.0 for row in by_leg[leg])
+            assert all(row["battery"] > 20.0 for row in by_leg[leg])
     finally:
         conn.close()
 
