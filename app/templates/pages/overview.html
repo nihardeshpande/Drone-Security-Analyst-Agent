@@ -1,44 +1,72 @@
-<section class="panel hero" id="summary-panel" aria-labelledby="summary-title">
-  <div class="hero-copy">
-    <h2 class="eyebrow" id="summary-title">AI summary</h2>
-    <p class="hero-text" id="summary-text">Loading the patrol summary…</p>
-    <div class="hero-sub" id="summary-status"></div>
+<section class="page-head" aria-labelledby="overview-title">
+  <div>
+    <h2 class="page-title" id="overview-title">Overview</h2>
+    <p class="page-lede" id="summary-text">Loading the patrol summary…</p>
+    <div id="summary-status"></div>
   </div>
-  <div class="kpi-grid" id="kpi-grid" aria-label="Key metrics" aria-busy="true">
-    <div class="skeleton kpi-card"></div>
-    <div class="skeleton kpi-card"></div>
-    <div class="skeleton kpi-card"></div>
-    <div class="skeleton kpi-card"></div>
-  </div>
+  <span class="page-meta">06:40–07:10 UTC · 3 patrols</span>
 </section>
 
-<section class="panel patrol-panel" id="patrol-panel" aria-labelledby="patrol-title">
+<section class="kpi-grid" id="kpi-grid" aria-label="Key metrics" aria-busy="true">
+  <div class="skeleton kpi-card"></div>
+  <div class="skeleton kpi-card"></div>
+  <div class="skeleton kpi-card"></div>
+  <div class="skeleton kpi-card"></div>
+</section>
+
+<section class="panel" id="patrol-panel" aria-labelledby="patrol-title">
   <div class="panel-head">
     <div>
-      <p class="eyebrow">Patrol areas</p>
       <h2 id="patrol-title">Alerts by patrol area</h2>
     </div>
     <span class="count-pill" id="zone-count">—</span>
   </div>
-  <div class="chip-row mode-switch" id="zone-mode" role="group" aria-label="Patrol data source">
-    <button type="button" class="chip" id="zone-mode-real" aria-pressed="true">Real footage</button>
-    <button type="button" class="chip" id="zone-mode-simulated" aria-pressed="false">Simulated scenario</button>
-  </div>
-  <p class="mode-note" id="zone-mode-note" hidden>Scripted rule-engine cases. No footage to seek.</p>
+  <p class="muted small" id="zone-status" role="status"></p>
   <div class="zone-grid" id="zone-grid" aria-busy="true">
     <div class="skeleton skeleton-card"></div>
     <div class="skeleton skeleton-card"></div>
     <div class="skeleton skeleton-card"></div>
   </div>
-  <div id="zone-status"></div>
 </section>
 
-<section class="panel patrol-panel" id="simulated-section" aria-labelledby="simulated-title" hidden>
+<section class="panel" id="latest-panel" aria-labelledby="latest-title">
   <div class="panel-head">
     <div>
-      <p class="eyebrow">Simulated</p>
+      <h2 id="latest-title">Latest alerts</h2>
+    </div>
+    <span class="count-pill" id="latest-alert-count">—</span>
+  </div>
+  <div class="alert-grid is-compact" id="latest-alert-list" aria-busy="true">
+    <div class="skeleton skeleton-row"></div>
+    <div class="skeleton skeleton-row"></div>
+    <div class="skeleton skeleton-row"></div>
+  </div>
+</section>
+
+<section class="panel" id="simulated-section" aria-labelledby="simulated-title" hidden>
+  <div class="panel-head">
+    <div>
       <h2 id="simulated-title">Simulated scenarios by patrol area</h2>
     </div>
+    <span class="count-pill">SIM</span>
   </div>
+  <p class="mode-note">Scripted rule-engine cases. No footage to seek.</p>
   <div class="zone-grid" id="simulated-zone-grid" aria-busy="true"></div>
+</section>
+
+<section class="panel mini-assistant" id="mini-assistant" aria-labelledby="mini-assistant-title">
+  <div class="panel-head">
+    <div>
+      <h2 id="mini-assistant-title">Ask the assistant</h2>
+    </div>
+    <a class="btn btn-ghost" href="/assistant">Open assistant</a>
+  </div>
+  <p class="muted small">Ask about site activity, alert procedures or zone SOPs.</p>
+  <form class="chat-form" id="mini-assistant-form">
+    <label class="sr-only" for="mini-assistant-input">Ask the security assistant</label>
+    <input id="mini-assistant-input" type="text" maxlength="500" required placeholder="e.g. What should we do for an after-hours person?">
+    <button class="btn btn-primary" type="submit" id="mini-assistant-send">Ask</button>
+  </form>
+  <p class="chat-status" id="mini-assistant-status" role="status"></p>
+  <div class="mini-answer" id="mini-assistant-answer" hidden></div>
 </section>

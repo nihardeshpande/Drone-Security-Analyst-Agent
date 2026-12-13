@@ -1,13 +1,19 @@
 "use strict";
 
-/* Assistant: RAG answers with citations, sources and report links (feature 21). */
+/* Assistant: split chat/evidence view over the RAG endpoint (feature 21).
+   Citations switch to the matching evidence card. URL state: ?q=. */
 
 (function () {
   const DSA = window.DSA;
   const $ = (id) => document.getElementById(id);
   if (!$("chat-form")) return;
 
-  const state = { chat: [], chatBusy: false };
+  const state = {
+    chat: [],
+    chatBusy: false,
+    sources: [],
+    tab: "chat",
+  };
 
   const MODE_LABELS = {
     generated: "Model answer",
@@ -17,7 +23,6 @@
     report: "Report",
     refusal: "Not answered",
   };
-
   const DEGRADED_LABELS = {
     no_key: "No model key — extractive answer",
     timeout: "Model timed out — extractive answer",
@@ -29,6 +34,30 @@
     disabled: "Model disabled for this run",
   };
 
+  function isNarrow() {
+    return window.matchMedia && window.matchMedia("(max-width: 900px)").matches;
+  }
+
+  function applyTab() {
+    const chat = $("chat-panel");
+    const evidence = $("evidence-panel");
+    const narrow = isNarrow();
+    $("assistant-tab-chat").setAttribute("aria-pressed", String(state.tab === "chat"));
+    $("assistant-tab-evidence").setAttribute("aria-pressed", String(state.tab === "evidence"));
+    if (!narrow) {
+      chat.hidden = false;
+      evidence.hidden = false;
+      return;
+    }
+    chat.hidden = state.tab !== "chat";
+    evidence.hidden = state.tab !== "evidence";
+  }
+
+  function setTab(tab) {
+    state.tab = tab;
+    applyTab();
+  }
+
   function renderChatSuggestions() {
     const box = $("chat-suggestions");
     box.innerHTML = DSA.SUGGESTIONS.map(
@@ -37,6 +66,40 @@
     box.querySelectorAll("button").forEach((button, index) => {
       button.addEventListener("click", () => sendQuestion(DSA.SUGGESTIONS[index]));
     });
+  }
+
+  function parseQuestion(question) {
+    const text = String(question || "").toLowerCase();
+    const chips = [];
+    const zones = [
+      ["perimeter street", "Perimeter street"],
+      ["perimeter_street", "Perimeter street"],
+      ["basement", "Basement exit"],
+      ["main gate", "Main gate"],
+      ["main_gate", "Main gate"],
+    ];
+    const zone = zones.find(([needle]) => text.includes(needle));
+    if (zone) chips.push(`Zone · ${zone[1]}`);
+    const severity = DSA.SEVERITIES.find((item) => text.includes(item));
+    if (severity) chips.push(`Severity · ${DSA.severityLabel(severity)}`);
+    const object = [
+      ["person", "Person"],
+      ["worker", "Worker"],
+      ["truck", "Truck"],
+      ["black car", "Black car"],
+      ["white car", "White car"],
+      ["red car", "Red car"],
+      ["car", "Car"],
+      ["vehicle", "Vehicle"],
+    ].find(([needle]) => text.includes(needle));
+    if (object) chips.push(`Object · ${object[1]}`);
+    const clock = text.match(/\b\d{2}:\d{2}\b/);
+    if (clock) chips.push(`Time · ${clock[0]}`);
+    if (text.includes("report")) chips.push("Intent · Report");
+    const alertId = text.match(/\balert[s]?\s+(\d+)/);
+    if (alertId) chips.push(`Alert · ${alertId[1]}`);
+    if (!chips.length) chips.push("Policy lookup");
+    return chips;
   }
 
   function citationMap(sources) {
@@ -52,7 +115,10 @@
     return DSA.esc(message.text).replace(/\[(S\d+)\]/g, (match, id) => {
       const source = byId[id];
       if (!source) return "";
-      return `<a class="cite-ref" href="${DSA.esc(source.url)}" title="${DSA.esc(source.title)}">${id}</a>`;
+      return (
+        `<button type="button" class="cite-ref" data-source-id="${DSA.esc(id)}" ` +
+        `title="${DSA.esc(source.title)}">${DSA.esc(id)}</button>`
+      );
     });
   }
 
@@ -68,18 +134,14 @@
     return `<div class="msg-source-row" aria-label="Sources">${chips}</div>`;
   }
 
-  function sourceDetails(sources) {
-    if (!sources || !sources.length) return "";
-    const items = sources
-      .map(
-        (source) =>
-          `<li><a href="${DSA.esc(source.url)}">${DSA.esc(source.id)} · ${DSA.esc(source.title)}</a>` +
-          `<span class="snippet">${DSA.esc(source.snippet)}</span></li>`
-      )
-      .join("");
+  function parsedRow(message) {
+    const chips = parseQuestion(message.question || message.text);
     return (
-      `<details class="msg-sources"><summary>Sources used (${sources.length})</summary>` +
-      `<ul>${items}</ul></details>`
+      '<div class="parsed-row" aria-label="How the question was parsed">' +
+      chips
+        .map((chip) => `<span class="parsed-chip">Parsed: ${DSA.esc(chip)}</span>`)
+        .join("") +
+      "</div>"
     );
   }
 
@@ -96,7 +158,9 @@
         ? `<span class="msg-body">${answerHtml(message)}</span>`
         : `<span class="msg-body">${DSA.esc(message.text)}</span>`;
     const report = message.report
-      ? `<a class="btn btn-primary msg-report" href="${DSA.esc(message.report.url)}">Open report</a>`
+      ? `<a class="btn btn-primary msg-report" href="${DSA.esc(message.report.url)}">${DSA.esc(
+          message.report.title || "Open report"
+        )}</a>`
       : "";
     const degraded = message.degraded
       ? `<span class="msg-degraded">${DSA.esc(
@@ -109,8 +173,9 @@
         : "";
     return (
       `<div class="msg msg-${DSA.esc(message.role)}${message.error ? " msg-error" : ""}">` +
-      `${answer}${sourceChips(message.sources)}${sourceDetails(message.sources)}` +
-      `${report}${mode}${degraded}${trace}${retry}</div>`
+      `${answer}` +
+      (message.role === "assistant" ? parsedRow(message) : "") +
+      `${sourceChips(message.sources)}${report}${mode}${degraded}${trace}${retry}</div>`
     );
   }
 
@@ -120,21 +185,63 @@
       log.innerHTML = '<p class="chat-empty">Ask a question to start.</p>';
       return;
     }
-
     log.innerHTML = state.chat.map(renderMessage).join("");
-
     log.querySelectorAll(".msg-retry").forEach((button) => {
       button.addEventListener("click", () => {
         const message = state.chat[Number(button.dataset.retry)];
         if (message && message.question) sendQuestion(message.question);
       });
     });
+    log.querySelectorAll(".cite-ref").forEach((button) => {
+      button.addEventListener("click", () => highlightSource(button.dataset.sourceId));
+    });
     log.scrollTop = log.scrollHeight;
+  }
+
+  function renderEvidence(sources) {
+    state.sources = Array.isArray(sources) ? sources : [];
+    const list = $("evidence-list");
+    $("evidence-count").textContent =
+      `${state.sources.length} ${DSA.plural(state.sources.length, "source")}`;
+    if (!state.sources.length) {
+      DSA.showEmpty(list, "Sources appear here after an answer.");
+      return;
+    }
+    list.innerHTML = state.sources
+      .map(
+        (source) =>
+          `<article class="evidence-card" data-source-id="${DSA.esc(source.id)}">` +
+          `<span class="evidence-kind">${DSA.esc(source.kind || "source")} · ${DSA.esc(
+            source.id
+          )}</span>` +
+          `<h3><a href="${DSA.esc(source.url)}">${DSA.esc(source.title)}</a></h3>` +
+          `<p>${DSA.esc(source.snippet || "")}</p></article>`
+      )
+      .join("");
+    list.setAttribute("aria-busy", "false");
+  }
+
+  function highlightSource(sourceId) {
+    const list = $("evidence-list");
+    list.querySelectorAll(".evidence-card").forEach((card) => {
+      card.classList.toggle("is-highlighted", card.dataset.sourceId === sourceId);
+    });
+    const target = list.querySelector(`[data-source-id="${sourceId}"]`);
+    if (target && target.scrollIntoView) {
+      target.scrollIntoView({
+        behavior: DSA.prefersReducedMotion() ? "auto" : "smooth",
+        block: "nearest",
+      });
+    }
+    if (isNarrow()) setTab("evidence");
   }
 
   function historyPayload() {
     return state.chat
-      .filter((message) => !message.error && (message.role === "user" || message.role === "assistant"))
+      .filter(
+        (message) =>
+          !message.error && (message.role === "user" || message.role === "assistant")
+      )
       .map((message) => ({ role: message.role, text: message.text }))
       .slice(-6);
   }
@@ -156,6 +263,7 @@
       const data = await DSA.apiPost(DSA.API.assistant, { question: text, history });
       state.chat.push({
         role: "assistant",
+        question: text,
         text: (data && data.answer) || "No answer returned.",
         sources: (data && data.sources) || [],
         report: (data && data.report) || null,
@@ -163,6 +271,7 @@
         degraded: (data && data.degraded) || "",
         trace: data && Array.isArray(data.tool_trace) ? data.tool_trace : [],
       });
+      renderEvidence((data && data.sources) || []);
     } catch (error) {
       state.chat.push({ role: "assistant", text: error.message, error: true, question: text });
     } finally {
@@ -179,6 +288,18 @@
     sendQuestion($("chat-input").value);
   });
 
+  $("assistant-tab-chat").addEventListener("click", () => setTab("chat"));
+  $("assistant-tab-evidence").addEventListener("click", () => setTab("evidence"));
+  window.addEventListener("resize", applyTab);
+
   renderChatSuggestions();
   renderChat();
+  renderEvidence([]);
+  applyTab();
+
+  const initial = DSA.readParams().get("q");
+  if (initial) {
+    $("chat-input").value = initial;
+    sendQuestion(initial);
+  }
 })();

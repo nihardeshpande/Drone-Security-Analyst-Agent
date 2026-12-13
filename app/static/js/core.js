@@ -196,6 +196,13 @@
     container.setAttribute("aria-busy", "false");
   }
 
+  function showEmptyAction(container, message, href, label, itemTag = "p") {
+    container.innerHTML =
+      `<${itemTag} class="state state-empty"><span>${esc(message)}</span>` +
+      `<a class="btn btn-ghost" href="${esc(href)}">${esc(label)}</a></${itemTag}>`;
+    container.setAttribute("aria-busy", "false");
+  }
+
   function focusPressed(container) {
     const pressed = container.querySelector('[aria-pressed="true"]');
     if (pressed) pressed.focus({ preventScroll: true });
@@ -257,9 +264,139 @@
     return found;
   }
 
+  /* ---------- Shared shell components ---------- */
+
+  const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3, normal: 4, clear: 5 };
+
+  function severityRank(severity) {
+    return SEVERITY_ORDER[String(severity || "normal")] ?? 9;
+  }
+
+  function severityBadge(severity, label) {
+    const usable = String(severity || "normal");
+    return (
+      `<span class="severity-pill sev-${esc(usable)}">` +
+      '<span class="sev-dot" aria-hidden="true"></span>' +
+      `${esc(label || severityLabel(usable))}</span>`
+    );
+  }
+
+  function clockAt(clockStart, offset) {
+    const parts = String(clockStart || "").split(":").map((part) => Number(part));
+    if (parts.length < 2 || parts.some((part) => !Number.isFinite(part))) return "--:--:--";
+    const base = parts[0] * 3600 + parts[1] * 60 + (parts[2] || 0);
+    const total = Math.max(0, base + Math.max(0, Number(offset) || 0));
+    return (
+      `${String(Math.floor(total / 3600) % 24).padStart(2, "0")}:` +
+      `${String(Math.floor((total % 3600) / 60)).padStart(2, "0")}:` +
+      `${String(Math.floor(total % 60)).padStart(2, "0")}`
+    );
+  }
+
+  function filterChip(label, pressed, count) {
+    const countHtml =
+      count == null ? "" : `<span class="chip-count">${esc(count)}</span>`;
+    return (
+      `<button type="button" class="chip" aria-pressed="${pressed ? "true" : "false"}">` +
+      `${esc(label)}${countHtml}</button>`
+    );
+  }
+
+  /* Shared evidence card: thumbnail, severity, rule, zone, first→last seen,
+     recommended action and an Open-in-video link. Selection is optional. */
+  function evidenceCard(alert, options = {}) {
+    const severity = String(alert.severity || "low");
+    const severityClass = `sev-${esc(severity)}`;
+    const href = options.simulated ? null : videoLink(alert.leg, alert.video_offset);
+    const checkbox = options.selectable
+      ? `<label class="card-select"><input type="checkbox" value="${esc(alert.id)}"` +
+        `${options.checked ? " checked" : ""} aria-label="Select alert ${esc(alert.id)}"></label>`
+      : "";
+    const thumb = options.simulated
+      ? '<span class="sim-thumb" aria-hidden="true">SIM</span>'
+      : `<img class="evidence-thumb" src="${esc(alert.evidence_url || "")}" alt="" loading="lazy">`;
+    const first = alert.first_ts || alert.ts;
+    const last = alert.last_ts || alert.ts;
+    const range =
+      first && last && String(first) !== String(last)
+        ? `${clock(first)} → ${clock(last)}`
+        : clock(alert.ts);
+    const episode =
+      alert.duration_sec != null || alert.frame_count != null
+        ? ` · ${Number(alert.duration_sec || 0).toFixed(1)} s · ` +
+          `${Number(alert.frame_count || 0)} ${plural(Number(alert.frame_count || 0), "frame")}`
+        : "";
+    const label =
+      `${severityLabel(severity)} alert: ${alert.message} at ` +
+      `${humanize(alert.zone) || "unknown zone"}, ${clock(alert.ts)}.` +
+      (href ? " Open the footage." : "");
+    const open = href
+      ? `<a class="btn evidence-open" href="${esc(href)}" aria-label="${esc(label)}">Open in video</a>`
+      : "";
+    return (
+      `<article class="evidence-card ${severityClass}" data-alert-id="${esc(alert.id)}">` +
+      checkbox +
+      thumb +
+      '<div class="evidence-body">' +
+      `<div class="evidence-top">${severityBadge(severity)}` +
+      (options.simulated ? '<span class="badge badge-simulated">Simulated</span>' : "") +
+      `<span class="card-rule">${esc(ruleLabel(alert.rule))}</span></div>` +
+      `<p class="evidence-message">${esc(alert.message)}</p>` +
+      `<div class="evidence-meta"><span>${esc(humanize(alert.zone) || "unknown zone")}</span>` +
+      `<span class="mono">${esc(range)}${esc(episode)}</span></div>` +
+      `<p class="evidence-action"><strong>Recommended:</strong> ` +
+      `${esc(alert.action || "No recommended action recorded.")}</p>` +
+      open +
+      "</div></article>"
+    );
+  }
+
+  function toast(message, severity) {
+    const region = document.getElementById("toast-region");
+    if (!region) return;
+    const tone = String(severity || "low");
+    const item = document.createElement("article");
+    item.className = `toast sev-${tone}`;
+    const top = document.createElement("div");
+    top.className = "toast-top";
+    const dot = document.createElement("span");
+    dot.className = `sev-dot sev-${tone}`;
+    const text = document.createElement("span");
+    text.className = "toast-rule";
+    text.textContent = message;
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "toast-dismiss";
+    dismiss.setAttribute("aria-label", "Dismiss notification");
+    dismiss.textContent = "×";
+    dismiss.addEventListener("click", () => item.remove());
+    top.append(dot, text, dismiss);
+    item.append(top);
+    region.append(item);
+    while (region.children.length > 3) region.firstElementChild.remove();
+    setTimeout(() => item.remove(), 3600);
+  }
+
+  function navigate(path, values) {
+    const params = new URLSearchParams();
+    Object.entries(values || {}).forEach(([key, value]) => {
+      if (value === "" || value == null) return;
+      params.set(key, String(value));
+    });
+    const query = params.toString();
+    window.location.assign(path + (query ? `?${query}` : ""));
+  }
+
+  function sourceMode(params) {
+    return (params || readParams()).get("source") === "simulated"
+      ? "simulated"
+      : "real";
+  }
+
   window.DSA = {
     API,
     SEVERITIES,
+    SEVERITY_ORDER,
     SUGGESTIONS,
     SEARCH_CHIPS,
     COLOR_HEX,
@@ -267,11 +404,14 @@
     esc,
     clock,
     clockFromMs,
+    clockAt,
     offsetLabel,
     shortOffset,
     humanize,
     titleCase,
     severityLabel,
+    severityRank,
+    severityBadge,
     ruleLabel,
     entityTitle,
     plural,
@@ -283,11 +423,17 @@
     skeletonCards,
     showError,
     showEmpty,
+    showEmptyAction,
     focusPressed,
     readParams,
     updateParams,
     resolveLeg,
     videoLink,
     captionAt,
+    filterChip,
+    evidenceCard,
+    toast,
+    navigate,
+    sourceMode,
   };
 })();

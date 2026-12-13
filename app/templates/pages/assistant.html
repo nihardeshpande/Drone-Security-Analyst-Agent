@@ -1,20 +1,38 @@
-<section class="panel chat-panel" id="chat-panel" aria-labelledby="chat-title">
-  <div class="panel-head">
-    <div>
-      <p class="eyebrow">Ask</p>
-      <h2 id="chat-title">Investigate</h2>
+<div class="assistant-layout">
+  <section class="panel chat-panel" id="chat-panel" aria-labelledby="chat-title">
+    <div class="panel-head">
+      <div>
+        <h2 id="chat-title">Assistant</h2>
+      </div>
+      <span class="count-pill">RAG</span>
     </div>
-    <span class="count-pill">RAG</span>
-  </div>
-  <p class="chat-lede">Ask about site activity, alert procedures or zone SOPs. Answers cite their sources; report requests include an Open report link.</p>
-  <div class="chat-log" id="chat-log" aria-live="polite" aria-busy="false">
-    <p class="chat-empty">Ask a question to start.</p>
-  </div>
-  <div class="chip-row" id="chat-suggestions" role="group" aria-label="Suggested questions"></div>
-  <form class="chat-form" id="chat-form">
-    <label class="sr-only" for="chat-input">Ask a question</label>
-    <input id="chat-input" type="text" maxlength="500" required placeholder="Ask about objects, entities or alerts…">
-    <button class="btn btn-primary" id="chat-send" type="submit">Ask</button>
-  </form>
-  <p class="chat-status" id="chat-status" role="status"></p>
-</section>
+    <p class="chat-lede">Ask about site activity, alert procedures or zone SOPs. Answers cite their sources; report requests include an Open report link.</p>
+    <div class="chip-row" id="chat-suggestions" role="group" aria-label="Suggested questions"></div>
+    <div class="chat-log" id="chat-log" aria-live="polite" aria-busy="false">
+      <p class="chat-empty">Ask a question to start.</p>
+    </div>
+    <form class="chat-form" id="chat-form">
+      <label class="sr-only" for="chat-input">Ask a question</label>
+      <input id="chat-input" type="text" maxlength="500" required placeholder="Ask about objects, entities or alerts…">
+      <button class="btn btn-primary" id="chat-send" type="submit">Ask</button>
+    </form>
+    <p class="chat-status" id="chat-status" role="status"></p>
+  </section>
+
+  <aside class="panel evidence-panel" id="evidence-panel" aria-labelledby="evidence-title">
+    <div class="panel-head">
+      <div>
+        <h2 id="evidence-title">Evidence</h2>
+      </div>
+      <span class="count-pill" id="evidence-count">—</span>
+    </div>
+    <div class="evidence-list" id="evidence-list" aria-busy="false">
+      <p class="state state-empty">Sources appear here after an answer.</p>
+    </div>
+  </aside>
+</div>
+
+<div class="assistant-tabs" id="assistant-tabs" role="group" aria-label="Assistant panel">
+  <button type="button" class="chip" id="assistant-tab-chat" aria-pressed="true">Answer</button>
+  <button type="button" class="chip" id="assistant-tab-evidence" aria-pressed="false">Evidence</button>
+</div>

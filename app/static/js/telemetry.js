@@ -9,9 +9,9 @@
   if (!$("telemetry-page")) return;
 
   const CHARTS = [
-    { key: "altitude", label: "Altitude", unit: "m", color: "#38BDF8", thresholds: [30, 120] },
-    { key: "battery", label: "Battery", unit: "%", color: "#34D399", thresholds: [20] },
-    { key: "speed", label: "Speed", unit: "m/s", color: "#38BDF8", thresholds: [] },
+    { key: "altitude", label: "Altitude", unit: "m", color: "#6366f1", thresholds: [30, 120] },
+    { key: "battery", label: "Battery", unit: "%", color: "#34d399", thresholds: [20] },
+    { key: "speed", label: "Speed", unit: "m/s", color: "#6366f1", thresholds: [] },
   ];
   const ALERT_CHART = { battery_low: "battery", altitude_out_of_band: "altitude" };
 
@@ -84,7 +84,11 @@
       }
       const params = DSA.readParams();
       const initialId = DSA.resolveLeg(params.get("leg"), state.legs);
-      const initial = state.legs.find((leg) => leg.leg === initialId) || state.legs[0];
+      let initial = state.legs.find((leg) => leg.leg === initialId) || state.legs[0];
+      if (params.get("zone") && !params.get("leg")) {
+        const byZone = state.legs.find((leg) => leg.zone === params.get("zone"));
+        if (byZone) initial = byZone;
+      }
       selectLeg(initial.leg);
     } catch (error) {
       showStatusError(error.message, loadLegs);
@@ -205,8 +209,8 @@
           ? {
               borderColor: (context) =>
                 context.p0.parsed.y < 20 || context.p1.parsed.y < 20
-                  ? "#F43F5E"
-                  : "#34D399",
+                  ? "#f43f5e"
+                  : "#34d399",
             }
           : undefined,
     };
@@ -240,23 +244,23 @@
             min: 0,
             max: duration,
             ticks: {
-              color: "#8CA0BF",
+              color: "#8b9bb4",
               font: { size: 10, family: "JetBrains Mono" },
               maxTicksLimit: 6,
               callback: (value) => DSA.shortOffset(value),
             },
-            grid: { color: "rgba(36, 48, 74, 0.65)" },
-            border: { color: "#24304A" },
+            grid: { color: "rgba(36, 48, 68, 0.65)" },
+            border: { color: "#243044" },
           },
           y: {
             ...yOptions,
             ticks: {
-              color: "#8CA0BF",
+              color: "#8b9bb4",
               font: { size: 10, family: "JetBrains Mono" },
               callback: (value) => `${value} ${config.unit}`,
             },
-            grid: { color: "rgba(36, 48, 74, 0.65)" },
-            border: { color: "#24304A" },
+            grid: { color: "rgba(36, 48, 68, 0.65)" },
+            border: { color: "#243044" },
           },
         },
       },
