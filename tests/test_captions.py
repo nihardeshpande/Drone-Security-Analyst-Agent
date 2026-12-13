@@ -267,6 +267,24 @@ def _detection_rows(conn):
     ]
 
 
+def test_init_db_migrates_old_vlm_cache(tmp_path):
+    conn = connect(tmp_path / "old.db")
+    conn.execute(
+        "CREATE TABLE vlm_cache ("
+        "content_hash TEXT PRIMARY KEY, "
+        "frame_id INTEGER NOT NULL UNIQUE, "
+        "caption TEXT NOT NULL, "
+        "model TEXT NOT NULL, "
+        "response_json TEXT NOT NULL)"
+    )
+    conn.commit()
+
+    init_db(conn)
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(vlm_cache)")}
+    assert {"raw_caption", "objects_json"} <= columns
+    conn.close()
+
+
 def test_rebuild_preserves_raw_and_writes_display(tmp_path):
     conn, _ = _seed(tmp_path)
     stats = build_captions(conn)

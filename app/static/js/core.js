@@ -11,6 +11,7 @@
     alerts: "/api/alerts",
     events: "/api/events",
     frames: "/api/frames/search",
+    framesAt: "/api/frames/at",
     entities: "/api/entities",
     telemetry: "/api/telemetry",
     scenarios: "/api/scenarios",

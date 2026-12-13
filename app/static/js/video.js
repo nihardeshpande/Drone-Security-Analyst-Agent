@@ -17,6 +17,7 @@
     captionErrors: new Map(),
     captionLoading: new Set(),
     caption: { row: null, shownAt: 0 },
+    captionPreview: 0,
     telemetryByLeg: new Map(),
     telemetryErrors: new Map(),
     charts: { altitude: null, battery: null },
@@ -108,6 +109,7 @@
       updateTimelineEnd(leg);
       loadTimelineForLeg(legId);
       loadCaptionsForLeg(legId);
+      if (offset != null) loadCaptionPreview(legId, Number(offset));
       loadTelemetryForLeg(legId);
       renderMapChrome();
       renderMapTelemetry(0);
@@ -358,6 +360,33 @@
     resetCaption();
   }
 
+  function renderCaptionRow(row) {
+    state.caption = { row, shownAt: Date.now() };
+    $("caption-text").textContent = row.caption || "No caption for this frame.";
+    $("caption-clock").textContent = DSA.clock(row.ts);
+    $("caption-zone").textContent = DSA.humanize(row.zone) || "unknown zone";
+    renderObjects(row.objects || []);
+  }
+
+  async function loadCaptionPreview(legId, offset) {
+    const token = ++state.captionPreview;
+    try {
+      const row = await DSA.apiGet(
+        `${DSA.API.framesAt}?leg=${encodeURIComponent(legId)}&t=${encodeURIComponent(offset)}`
+      );
+      if (
+        token !== state.captionPreview ||
+        state.leg !== legId ||
+        state.captions.has(legId)
+      ) {
+        return;
+      }
+      renderCaptionRow(row);
+    } catch (error) {
+      /* The in-memory caption path still applies once the frames load. */
+    }
+  }
+
   function updateCaption(seconds, immediate) {
     if (state.captionErrors.has(state.leg)) return;
 
@@ -387,11 +416,7 @@
       return;
     }
 
-    state.caption = { row: found, shownAt: now };
-    $("caption-text").textContent = found.caption || "No caption for this frame.";
-    $("caption-clock").textContent = DSA.clock(found.ts);
-    $("caption-zone").textContent = DSA.humanize(found.zone) || "unknown zone";
-    renderObjects(found.objects || []);
+    renderCaptionRow(found);
   }
 
   function showCaptionError(legId, message, retry) {

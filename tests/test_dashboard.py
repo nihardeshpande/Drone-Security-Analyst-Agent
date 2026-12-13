@@ -206,12 +206,16 @@ def test_caption_hold_contract():
     page = rendered("/video")
 
     assert "function captionAt" in core
+    assert "framesAt" in core
     assert "DSA.captionAt" in video
+    assert "loadCaptionPreview" in video
+    assert "DSA.API.framesAt" in video
     assert "+ 0.25" not in video
     assert "captionHoldMs" in video
     assert "dataset.minDisplayMs" in video
     assert "playbackRate" in video
-    assert "textContent = found.caption" in video
+    assert "textContent = row.caption" in video
+    assert "renderCaptionRow" in video
     assert "renderObjects" in video
     assert 'id="caption-objects"' in page
     assert 'data-min-display-ms="1000"' in page
