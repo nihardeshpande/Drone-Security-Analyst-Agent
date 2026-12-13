@@ -75,7 +75,8 @@ For multi-step tasks, state a brief plan:
 ### Stack
 - Python 3.11+, FastAPI, SQLite (WAL + FTS5), Pydantic v2. Runtime deps = requirements.txt only.
 - VLM: Gemini Flash (vision + text), called OFFLINE from the laptop only; results cached in SQLite. Never call Gemini if a cached result exists.
-- Dashboard: single-page app served by FastAPI, NO build step — Alpine.js or vanilla JS, Tailwind CDN, Chart.js CDN, inline SVG.
+- Dashboard: multi-page app served by FastAPI, NO build step — Alpine.js or vanilla JS, Tailwind, Chart.js, inline SVG.
+- Chart.js and other JS libs are vendored under `app/static/vendor/`, never loaded from a CDN.
 - Deploy: Render free tier, Python runtime, no Docker. Start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (read `$PORT`).
 
 ### Layout
@@ -91,6 +92,7 @@ For multi-step tasks, state a brief plan:
 - Every API endpoint returns plain JSON from SQLite (static-export friendly).
 - Timestamps stored as UTC ISO-8601 strings; severity levels: critical | high | medium | low.
 - `GEMINI_API_KEY` lives in `.env` (gitignored); the deployed app needs no key.
+- `GEMINI_API_KEY` is read from the environment (never committed). With it, the assistant writes grounded answers. Without it, or when the quota is hit, the app falls back to extractive answers from retrieved passages and must not crash or show a blank reply. Everything except the assistant's generated text (dashboard, alerts, reports, search) works with no key.
 
 ### Deploy checklist
 - The deployed app runs from requirements.txt only; generated DB, thumbnails and videos are committed under `data/`.
