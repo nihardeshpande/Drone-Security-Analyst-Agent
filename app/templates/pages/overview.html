@@ -12,17 +12,33 @@
   </div>
 </section>
 
-<section class="panel latest-panel" id="latest-alerts" aria-labelledby="latest-title">
+<section class="panel patrol-panel" id="patrol-panel" aria-labelledby="patrol-title">
   <div class="panel-head">
     <div>
-      <p class="eyebrow">Triage</p>
-      <h2 id="latest-title">Latest alerts</h2>
+      <p class="eyebrow">Patrol areas</p>
+      <h2 id="patrol-title">Alerts by patrol area</h2>
     </div>
-    <span class="count-pill" id="latest-alert-count">—</span>
+    <span class="count-pill" id="zone-count">—</span>
   </div>
-  <div class="alert-list" id="latest-alert-list" aria-busy="true">
-    <div class="skeleton skeleton-row"></div>
-    <div class="skeleton skeleton-row"></div>
-    <div class="skeleton skeleton-row"></div>
+  <div class="chip-row mode-switch" id="zone-mode" role="group" aria-label="Patrol data source">
+    <button type="button" class="chip" id="zone-mode-real" aria-pressed="true">Real footage</button>
+    <button type="button" class="chip" id="zone-mode-simulated" aria-pressed="false">Simulated scenario</button>
   </div>
+  <p class="mode-note" id="zone-mode-note" hidden>Scripted rule-engine cases. No footage to seek.</p>
+  <div class="zone-grid" id="zone-grid" aria-busy="true">
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
+    <div class="skeleton skeleton-card"></div>
+  </div>
+  <div id="zone-status"></div>
+</section>
+
+<section class="panel patrol-panel" id="simulated-section" aria-labelledby="simulated-title" hidden>
+  <div class="panel-head">
+    <div>
+      <p class="eyebrow">Simulated</p>
+      <h2 id="simulated-title">Simulated scenarios by patrol area</h2>
+    </div>
+  </div>
+  <div class="zone-grid" id="simulated-zone-grid" aria-busy="true"></div>
 </section>

@@ -111,6 +111,19 @@ def test_committed_deployment_artifacts():
         assert video.stat().st_size == size
 
 
+def test_committed_zone_summaries_table():
+    conn = sqlite3.connect(f"file:{DB.as_posix()}?mode=ro", uri=True)
+    try:
+        table = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name = 'zone_summaries'"
+        ).fetchone()
+        assert table is not None
+        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        conn.close()
+
+
 def _tracked_files():
     result = subprocess.run(
         ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True

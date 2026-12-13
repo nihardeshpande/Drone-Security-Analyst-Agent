@@ -200,6 +200,16 @@ RULES = {
     },
 }
 
+# Per-zone summaries (feature 19): facts come from SQL; the sentence is a
+# template. The optional offline Gemini polish must pass a strict fact check
+# before it is cached in zone_summaries; app/ never calls it.
+ZONE_SUMMARY = {
+    "gemini_model": VLM["models"]["gemini"],
+    "requests_per_minute": VLM["requests_per_minute"],
+    "timeout_sec": 60,
+    "max_sentences": 2,
+}
+
 # Simulated telemetry scenarios, interpolated by video_offset.
 # Drone: piecewise-linear (t, value) waypoints; CCTV: fixed camera position.
 TELEMETRY = {

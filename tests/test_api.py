@@ -34,6 +34,13 @@ ALERT_KEYS = {
     "entity_id", "frame_id", "evidence_frame_id", "message", "action",
     "evidence_thumb", "evidence_url", "entities",
 }
+ZONE_KEYS = {
+    "zone", "label", "order", "unassigned", "window", "status",
+    "counts", "alert_count", "entities", "alerts", "summary",
+}
+ZONE_ENTITY_KEYS = {
+    "id", "type", "color", "visits", "first_seen", "last_seen", "thumb_url",
+}
 ENTITY_KEYS = {
     "id", "type", "color", "zone", "labels", "detection_count",
     "first_seen", "last_seen", "visits", "best_frame_id", "thumb_path",
@@ -269,6 +276,147 @@ def test_legs(client):
     assert legs[2]["alerts_by_severity"] == {
         "critical": 0, "high": 0, "medium": 0, "low": 0,
     }
+
+
+def test_summary_zones(client):
+    data = client.get("/api/summary/zones").json()
+    assert set(data) == {"summary", "zones"}
+    assert data["summary"] == (
+        "2 alerts across 3 patrol areas between 06:40 and 07:10: "
+        "1 critical, 1 high, 0 medium and 0 low; 3 entities tracked."
+    )
+
+    zones = data["zones"]
+    assert [zone["zone"] for zone in zones] == [
+        "perimeter_street", "basement_exit", "main_gate",
+    ]
+    assert [zone["order"] for zone in zones] == [1, 2, 3]
+    assert [zone["label"] for zone in zones] == [
+        "Perimeter street", "Basement exit", "Main gate",
+    ]
+    assert all(zone["unassigned"] is False for zone in zones)
+    assert [zone["window"] for zone in zones] == [
+        {"start": "07:10:00", "end": "07:10:24"},
+        {"start": "06:40:00", "end": "06:40:17"},
+        {"start": "06:50:00", "end": "06:50:11"},
+    ]
+    assert [zone["status"] for zone in zones] == ["high", "critical", "clear"]
+    assert [zone["counts"] for zone in zones] == [
+        {"critical": 0, "high": 1, "medium": 0, "low": 0},
+        {"critical": 1, "high": 0, "medium": 0, "low": 0},
+        {"critical": 0, "high": 0, "medium": 0, "low": 0},
+    ]
+    assert [zone["alert_count"] for zone in zones] == [1, 1, 0]
+    assert [zone["summary"] for zone in zones] == [
+        "1 alert (0 critical, 1 high, 0 medium, 0 low) at 07:10; "
+        "1 person and 1 vehicle tracked.",
+        "1 alert (1 critical, 0 high, 0 medium, 0 low) at 06:40; "
+        "0 people and 1 vehicle tracked.",
+        "No alerts. No objects were tracked between 06:50:00 and 06:50:11.",
+    ]
+    assert [[entity["id"] for entity in zone["entities"]] for zone in zones] == [
+        [1, 2], [3], [],
+    ]
+    assert zones[0]["entities"][0]["thumb_url"] == "/media/thumbs/A/A_0000.jpg"
+
+    for zone in zones:
+        assert set(zone) == ZONE_KEYS
+        for entity in zone["entities"]:
+            assert set(entity) == ZONE_ENTITY_KEYS
+        for alert in zone["alerts"]:
+            assert set(alert) == ALERT_KEYS
+
+    assert zones[0]["alerts"] == client.get("/api/alerts?zone=perimeter_street").json()
+    assert zones[1]["alerts"] == client.get("/api/alerts?zone=basement_exit").json()
+    assert sum(zone["alert_count"] for zone in zones) == client.get(
+        "/api/kpis"
+    ).json()["alert_count"]
+
+
+def test_summary_zones_cached_text(client):
+    conn = next(app.dependency_overrides[get_conn]())
+    conn.execute(
+        "INSERT INTO zone_summaries (zone, text) VALUES (?, ?)",
+        (
+            "perimeter_street",
+            "One high alert on the perimeter street at 07:10; one person "
+            "and one vehicle tracked.",
+        ),
+    )
+    conn.commit()
+
+    zones = client.get("/api/summary/zones").json()["zones"]
+    assert zones[0]["summary"] == (
+        "One high alert on the perimeter street at 07:10; one person "
+        "and one vehicle tracked."
+    )
+    assert zones[1]["summary"] == (
+        "1 alert (1 critical, 0 high, 0 medium, 0 low) at 06:40; "
+        "0 people and 1 vehicle tracked."
+    )
+    assert [[alert["id"] for alert in zone["alerts"]] for zone in zones] == [
+        [1], [2], [],
+    ]
+
+
+def test_summary_zones_unassigned(client):
+    conn = next(app.dependency_overrides[get_conn]())
+    frame = conn.execute(
+        "SELECT id, ts, thumb_path FROM frames WHERE leg = 'C' AND video_offset = 0"
+    ).fetchone()
+    conn.execute(
+        "INSERT INTO alerts (id, rule, severity, zone, ts, frame_id, evidence_thumb, "
+        "message, action, dedup_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            3, "loitering", "medium", "roof", frame["ts"], frame["id"],
+            frame["thumb_path"], "Person on the roof.", "Check the roof.",
+            "alert-three",
+        ),
+    )
+    conn.commit()
+
+    data = client.get("/api/summary/zones").json()
+    zones = data["zones"]
+    assert len(zones) == 4
+    roof = zones[-1]
+    assert {
+        "zone": roof["zone"],
+        "label": roof["label"],
+        "order": roof["order"],
+        "unassigned": roof["unassigned"],
+        "window": roof["window"],
+        "status": roof["status"],
+        "entities": roof["entities"],
+    } == {
+        "zone": "roof",
+        "label": "Roof",
+        "order": 4,
+        "unassigned": True,
+        "window": None,
+        "status": "medium",
+        "entities": [],
+    }
+    assert [alert["id"] for alert in roof["alerts"]] == [3]
+    assert roof["summary"] == (
+        "1 alert (0 critical, 0 high, 1 medium, 0 low) at 06:50; "
+        "outside the configured patrol areas."
+    )
+    assert data["summary"].startswith(
+        "3 alerts across 3 patrol areas between 06:40 and 07:10"
+    )
+    assert sum(zone["alert_count"] for zone in zones) == client.get(
+        "/api/kpis"
+    ).json()["alert_count"] == 3
+
+
+def test_summary_zones_missing_db(tmp_path, monkeypatch):
+    missing = tmp_path / "missing.db"
+    monkeypatch.setattr(deps, "DB_PATH", missing)
+    with TestClient(app) as test_client:
+        response = test_client.get("/api/summary/zones")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "database not initialized"}
+    assert not missing.exists()
 
 
 def test_alerts_schema_filters_and_order(client):
